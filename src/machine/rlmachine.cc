@@ -35,6 +35,7 @@
 #include <boost/filesystem/fstream.hpp>
 #include <boost/filesystem/path.hpp>
 
+#include <typeinfo>
 #include <functional>
 #include <string>
 #include <sstream>
@@ -53,6 +54,7 @@
 #include "machine/long_operation.h"
 #include "machine/memory.h"
 #include "machine/opcode_log.h"
+#include "utilities/switch_trace.h"
 #include "machine/reallive_dll.h"
 #include "machine/rlmodule.h"
 #include "machine/rloperation.h"
@@ -63,6 +65,7 @@
 #include "systems/base/system_error.h"
 #include "systems/base/text_page.h"
 #include "systems/base/text_system.h"
+#include "systems/base/text_window.h"
 #include "utilities/date_util.h"
 #include "utilities/exception.h"
 #include "utilities/string_utilities.h"

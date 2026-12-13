@@ -49,7 +49,13 @@ using std::string;
 namespace fs = boost::filesystem;
 
 VoiceCache::VoiceCache(SoundSystem& sound_system)
-    : sound_system_(sound_system), file_cache_(7) {}
+    : sound_system_(sound_system),
+#ifdef __SWITCH__
+      file_cache_(4)
+#else
+      file_cache_(7)
+#endif
+      {}
 
 VoiceCache::~VoiceCache() {}
 

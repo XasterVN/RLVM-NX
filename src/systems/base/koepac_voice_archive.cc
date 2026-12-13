@@ -173,6 +173,8 @@ char* KOEPACVoiceSample::Decode(int* dest_len) {
   // modified types so that it works on 64-bit systems and changed malloc()s to
   // new[]s, as the consumer of decode() will delete [] the returned pointer.
 
+  if (!stream_) return nullptr;
+
   // avg32 の声データ展開
   std::unique_ptr<char[]> table(new char[length_ * 2]);
   fseek(stream_, offset_, 0);

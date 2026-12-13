@@ -65,6 +65,7 @@ NWKVoiceSample::~NWKVoiceSample() {
 }
 
 char* NWKVoiceSample::Decode(int* size) {
+  if (!stream_) return nullptr;
   // Defined in nwatowav.cc
   return decode_koe_nwa(stream_, offset_, length_, size);
 }

@@ -186,12 +186,12 @@ GCNSaveLoadWindow::GCNSaveLoadWindow(RLMachine& machine,
   listbox_->setActionEventId(VALUE_CHANGE);
   listbox_->addActionListener(this);
   listbox_->addSelectionListener(this);
-  listbox_->adjustSize();
+  listbox_->adjustSize(); listbox_->setBackgroundColor(gcn::Color(232, 236, 242)); listbox_->setWidth(510);
   owned_widgets_.emplace_back(listbox_);
 
   gcn::ScrollArea* area = new GCNScrollArea(listbox_);
   area->setHorizontalScrollPolicy(gcn::ScrollArea::SHOW_NEVER);
-  area->setSize(getWidth() - (2 * PADDING), button_top - (2 * PADDING));
+  area->setBackgroundColor(gcn::Color(232, 236, 242)); area->setSize(getWidth() - (2 * PADDING), button_top - (2 * PADDING));
 
   Container::add(area, PADDING, PADDING);
   owned_widgets_.emplace_back(area);

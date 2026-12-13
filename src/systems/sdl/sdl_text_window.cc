@@ -27,8 +27,8 @@
 
 #include "systems/sdl/sdl_text_window.h"
 
-#include <SDL/SDL_opengl.h>
-#include <SDL/SDL_ttf.h>
+#include <SDL_opengl.h>
+#include <SDL_ttf.h>
 
 #include <string>
 #include <vector>
@@ -79,29 +79,97 @@ void SDLTextWindow::RenderNameInBox(const std::string& utf8str) {
 
 void SDLTextWindow::AddSelectionItem(const std::string& utf8str,
                                      int selection_id) {
-  std::shared_ptr<TTF_Font> font =
-      sdl_system_.text().GetFontOfSize(font_size_in_pixels());
+  RGBColour shadow = RGBAColour::Black().rgb();
+  RGBColour highlight_colour(255, 255, 0);
 
-  // Render the incoming string for both selected and not-selected.
-  SDL_Color colour;
-  RGBColourToSDLColor(font_colour_, &colour);
+  int size = font_size_in_pixels();
+  int total_width = 0;
+  std::string::const_iterator it = utf8str.begin();
+  std::string::const_iterator strend = utf8str.end();
+  while (it != strend) {
+    std::string::const_iterator char_start = it;
+    int codepoint;
+    try {
+      codepoint = utf8::next(it, strend);
+    } catch (...) {
+      codepoint = static_cast<unsigned char>(*it);
+      ++it;
+    }
+    total_width += system_.text().GetCharWidth(size, codepoint);
+  }
 
-  SDL_Surface* normal =
-      TTF_RenderUTF8_Blended(font.get(), utf8str.c_str(), colour);
+  int text_width = total_width + 2; // +2 for shadow
+  int text_height = size + 2; // +2 for shadow
+  Size textSurfaceSize(text_width, text_height);
 
-  // Copy and invert the surface for whatever.
-  SDL_Surface* inverted = AlphaInvert(normal);
+  std::shared_ptr<Surface> text_norm_surf = system().graphics().BuildSurface(textSurfaceSize);
+  text_norm_surf->Fill(RGBAColour::Clear());
 
-  // Figure out xpos and ypos
+  std::shared_ptr<Surface> text_hi_surf = system().graphics().BuildSurface(textSurfaceSize);
+  text_hi_surf->Fill(RGBAColour::Clear());
+
+  it = utf8str.begin();
+  int currentX = 0;
+  int currentY = 0;
+  while (it != strend) {
+    std::string::const_iterator char_start = it;
+    int codepoint;
+    try {
+      codepoint = utf8::next(it, strend);
+    } catch (...) {
+      codepoint = static_cast<unsigned char>(*it);
+      ++it;
+    }
+    std::string character(char_start, it);
+
+    system_.text().RenderGlyphOnto(character,
+                                   size,
+                                   false,
+                                   font_colour_,
+                                   &shadow,
+                                   currentX,
+                                   currentY,
+                                   text_norm_surf);
+
+    system_.text().RenderGlyphOnto(character,
+                                   size,
+                                   false,
+                                   highlight_colour,
+                                   &shadow,
+                                   currentX,
+                                   currentY,
+                                   text_hi_surf);
+
+    currentX += system_.text().GetCharWidth(size, codepoint);
+  }
+
+  Size textSize = text_norm_surf->GetSize();
+  int padding_x = 8;
+  int padding_y = 1;
+  Size bannerSize(textSize.width() + padding_x * 2, textSize.height() + padding_y * 2);
+
+  std::shared_ptr<SDLSurface> normal_surf(
+      new SDLSurface(getSDLGraphics(system()), bannerSize));
+  normal_surf->Fill(RGBAColour::Clear());
+  text_norm_surf->BlitToSurface(*normal_surf, text_norm_surf->GetRect(), Rect(Point(padding_x, padding_y), textSize), 255);
+
+  std::shared_ptr<SDLSurface> highlighted_surf(
+      new SDLSurface(getSDLGraphics(system()), bannerSize));
+  highlighted_surf->Fill(RGBAColour::Clear());
+  highlighted_surf->Fill(RGBAColour(30, 144, 255, 160), highlighted_surf->GetRect());
+  highlighted_surf->Fill(RGBAColour(255, 255, 255, 220), Rect(0, 0, Size(bannerSize.width(), 2)));
+  highlighted_surf->Fill(RGBAColour(255, 255, 255, 220), Rect(0, bannerSize.height() - 2, Size(bannerSize.width(), 2)));
+  highlighted_surf->Fill(RGBAColour(255, 255, 255, 220), Rect(0, 0, Size(2, bannerSize.height())));
+  highlighted_surf->Fill(RGBAColour(255, 255, 255, 220), Rect(bannerSize.width() - 2, 0, Size(2, bannerSize.height())));
+  text_hi_surf->BlitToSurface(*highlighted_surf, text_hi_surf->GetRect(), Rect(Point(padding_x, padding_y), textSize), 255);
+
   Point position = GetTextSurfaceRect().origin() +
-                   Size(text_insertion_point_x_, text_insertion_point_y_);
+                   Size(text_insertion_point_x_, text_insertion_point_y_) - Size(padding_x, padding_y);
 
   std::unique_ptr<SelectionElement> element(
       new SelectionElement(system(),
-                           std::shared_ptr<Surface>(new SDLSurface(
-                               getSDLGraphics(system()), normal)),
-                           std::shared_ptr<Surface>(new SDLSurface(
-                               getSDLGraphics(system()), inverted)),
+                           normal_surf,
+                           highlighted_surf,
                            selectionCallback(),
                            selection_id,
                            position));
@@ -125,6 +193,10 @@ void SDLTextWindow::DisplayRubyText(const std::string& utf8str) {
     RGBColourToSDLColor(font_colour_, &colour);
     SDL_Surface* tmp =
         TTF_RenderUTF8_Blended(font.get(), utf8str.c_str(), colour);
+    if (!tmp) {
+      ruby_begin_point_ = -1;
+      return;
+    }
 
     // Render glyph to surface
     int w = tmp->w;

@@ -109,7 +109,11 @@ int Codepoint(const string& c) {
     return 0;
   } else {
     string::const_iterator it = c.begin();
-    return utf8::next(it, c.end());
+    try {
+      return utf8::next(it, c.end());
+    } catch (...) {
+      return static_cast<unsigned char>(c[0]);
+    }
   }
 }
 

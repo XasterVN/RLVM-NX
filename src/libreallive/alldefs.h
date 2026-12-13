@@ -81,11 +81,11 @@ inline int read_i16(const string& src, const int spos) {
   return read_i16(src.data() + spos);
 }
 
-inline long read_i32(const char* src) {
+inline int32_t read_i32(const char* src) {
   return src[0] | (src[1] << 8) | (src[2] << 16) | (src[3] << 24);
 }
 
-inline long read_i32(const string& src, const int spos) {
+inline int32_t read_i32(const string& src, const int spos) {
   return read_i32(src.data() + spos);
 }
 

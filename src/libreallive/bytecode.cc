@@ -54,7 +54,7 @@ namespace {
 inline BytecodeElement* ReadFunction(const char* stream,
                                      ConstructionData& cdata) {
   // opcode: 0xttmmoooo (Type, Module, Opcode: e.g. 0x01030101 = 1:03:00257
-  const unsigned long opcode =
+  const uint32_t opcode =
       (stream[1] << 24) | (stream[2] << 16) | (stream[4] << 8) | stream[3];
   switch (opcode) {
     case 0x00010000:

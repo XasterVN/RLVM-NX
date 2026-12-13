@@ -110,7 +110,7 @@ namespace gcn
 
                 if (value == -1)
                 {
-                    value = (int)event.key.keysym.unicode;
+                    value = (int)event.key.keysym.sym;
                 } 
                
                 keyInput.setKey(Key(value));
@@ -190,30 +190,8 @@ namespace gcn
                 break;
 
             case SDL_ACTIVEEVENT:
-                /*
-                * This occurs when the mouse leaves the window and the Gui-chan
-                * application loses its mousefocus.
-                */
-                if ((event.active.state & SDL_APPMOUSEFOCUS)
-                  && !event.active.gain)
-                {
-                  mMouseInWindow = false;
-
-                  if (!mMouseDown)
-                  {
-                      mouseInput.setX(-1);
-                      mouseInput.setY(-1);
-                      mouseInput.setButton(MouseInput::EMPTY);
-                      mouseInput.setType(MouseInput::MOVED);
-                      mMouseInputQueue.push(mouseInput);
-                  }
-                }
-
-                if ((event.active.state & SDL_APPMOUSEFOCUS)
-                  && event.active.gain)
-                {
-                  mMouseInWindow = true;
-                }
+                mMouseInWindow = true;
+                break;
                 break;
 
         } // end switch
@@ -276,7 +254,7 @@ namespace gcn
               // with the keysym.sym SDLK_SPACE which
               // without this check would be lost. The check
               // is only valid on key down events in SDL.
-              if (event.type == SDL_KEYUP || event.key.keysym.unicode == ' ')
+              if (event.type == SDL_KEYUP || event.key.keysym.sym == ' ')
               {
                   value = Key::SPACE;
               }
@@ -365,10 +343,10 @@ namespace gcn
           case SDLK_LMETA:
               value = Key::LEFT_META;
               break;
-          case SDLK_LSUPER:
+          // case SDLK_LSUPER:
               value = Key::LEFT_SUPER;
               break;
-          case SDLK_RSUPER:
+          // case SDLK_RSUPER:
               value = Key::RIGHT_SUPER;
               break;
           case SDLK_MODE:

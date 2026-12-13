@@ -79,8 +79,8 @@ void RLVMInstance::Run(const boost::filesystem::path& gamerootPath) {
     fs::path seenPath = FindGameFile(gamerootPath, "Seen.txt");
 
     // Check for VisualArt's older and newer engines, which we can't emulate:
-    CheckBadEngine(gamerootPath, avg32_exes, _("Can't run AVG32 games"));
-    CheckBadEngine(gamerootPath, siglus_exes, _("Can't run Siglus games"));
+    // CheckBadEngine(gamerootPath, avg32_exes, _("Can't run AVG32 games"));
+    // CheckBadEngine(gamerootPath, siglus_exes, _("Can't run Siglus games"));
 
     Gameexe gameexe(gameexePath);
     gameexe("__GAMEPATH") = gamerootPath.string();
@@ -246,7 +246,9 @@ void RLVMInstance::DoUserNameCheck(RLMachine& machine) {
 boost::filesystem::path RLVMInstance::FindGameFile(
     const boost::filesystem::path& gamerootPath,
     const std::string& filename) {
-  fs::path search_for = gamerootPath / filename;
+  std::string fixed_filename = filename;
+  std::replace(fixed_filename.begin(), fixed_filename.end(), '\\', '/');
+  fs::path search_for = gamerootPath / fixed_filename;
   fs::path corrected_path = CorrectPathCase(search_for);
   if (corrected_path.empty()) {
     throw rlvm::UserPresentableError(

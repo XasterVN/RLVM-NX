@@ -1,40 +1,44 @@
-// -*- Mode: C++; tab-width:2; indent-tabs-mode: nil; c-basic-offset: 2 -*-
-// vi:tw=80:et:ts=2:sts=2
-//
-// -----------------------------------------------------------------------
-//
-// This file is part of RLVM, a RealLive virtual machine clone.
-//
-// -----------------------------------------------------------------------
-//
-// Copyright (C) 2007 Elliot Glaysher
-//
-// This program is free software; you can redistribute it and/or modify
-// it under the terms of the GNU General Public License as published by
-// the Free Software Foundation; either version 3 of the License, or
-// (at your option) any later version.
-//
-// This program is distributed in the hope that it will be useful,
-// but WITHOUT ANY WARRANTY; without even the implied warranty of
-// MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-// GNU General Public License for more details.
-//
-// You should have received a copy of the GNU General Public License
-// along with this program; if not, write to the Free Software
-// Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA.
-//
-// -----------------------------------------------------------------------
-
 #include "modules/module_mov.h"
+#include <string>
+#include <vector>
+#include "machine/rlmachine.h"
+#include "machine/rloperation.h"
+#include "machine/rloperation/default_value.h"
+#include "systems/base/system.h"
+#include "libreallive/gameexe.h"
+#include "machine/rloperation/rlop_store.h"
+#include "utilities/file.h"
 
-// -----------------------------------------------------------------------
+extern void PlaySwitchMovieFile(const std::string& filepath);
+
+namespace {
+void RunMovie(RLMachine& machine, const std::string& name) {
+  static const std::vector<std::string> exts = {"avi", "mpg", "mpeg", "wmv", "mp4", "ogv"};
+  boost::filesystem::path p = machine.system().FindFile(name, exts);
+  if (p.empty()) p = CorrectPathCase(boost::filesystem::path(machine.system().gameexe()("__GAMEPATH").ToString()) / name);
+  if (!p.empty()) PlaySwitchMovieFile(p.string());
+}
+
+struct movPlay_0 : public RLOpcode<StrConstant_T> {
+  void operator()(RLMachine& machine, std::string fn) { RunMovie(machine, fn); }
+};
+struct movPlayEx_0 : public RLOpcode<StrConstant_T, IntConstant_T, IntConstant_T, IntConstant_T, IntConstant_T> {
+  void operator()(RLMachine& machine, std::string fn, int, int, int, int) { RunMovie(machine, fn); }
+};
+struct movLoop_0 : public RLOpcode<StrConstant_T> {
+  void operator()(RLMachine& machine, std::string fn) { RunMovie(machine, fn); }
+};
+struct movWait : public RLOpcode<> { void operator()(RLMachine&) {} };
+struct movPlaying : public RLStoreOpcode<> { int operator()(RLMachine&) { return 0; } };
+struct movStop : public RLOpcode<> { void operator()(RLMachine&) {} };
+}  // namespace
 
 MovModule::MovModule() : RLModule("Mov", 1, 26) {
-  AddUnsupportedOpcode(0, 0, "movPlay");
-  AddUnsupportedOpcode(1, 0, "movPlayEx");
-  AddUnsupportedOpcode(2, 0, "movLoop");
-  AddUnsupportedOpcode(3, 0, "movWait");
-  AddUnsupportedOpcode(4, 0, "movPlaying");
-  AddUnsupportedOpcode(5, 0, "movStop");
-  AddUnsupportedOpcode(20, 0, "movPlayExC");
+  AddOpcode(0, 0, "movPlay", new movPlay_0);
+  AddOpcode(1, 0, "movPlayEx", new movPlayEx_0);
+  AddOpcode(2, 0, "movLoop", new movLoop_0);
+  AddOpcode(3, 0, "movWait", new movWait);
+  AddOpcode(4, 0, "movPlaying", new movPlaying);
+  AddOpcode(5, 0, "movStop", new movStop);
+  AddOpcode(20, 0, "movPlayEXC", new movPlay_0);
 }

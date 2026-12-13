@@ -79,7 +79,7 @@ int Codepoint(const std::string& c);
 // character. RealLive encodes its strings in Shift_JIS, so we have to
 // deal with this character encoding.
 inline bool shiftjis_lead_byte(const char c) {
-  return (c >= 0x81 && c <= 0x9f) || (c >= 0xe0 && c <= 0xfc);
+  return ((unsigned char)c >= 0x81 && (unsigned char)c <= 0x9f);
 }
 
 // Advanced the Shift_JIS character string c by one char.

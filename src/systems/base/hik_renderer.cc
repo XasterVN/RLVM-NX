@@ -152,7 +152,93 @@ void HIKRenderer::Render(std::ostream* tree) {
     if (it->use_clip_area)
       ClipDestination(it->clip_area, src_rect, dest_rect);
 
-    frame.surface->RenderToScreen(src_rect, dest_rect, frame.opacity);
+    // General (src, dest) clipping for scrolling HIK layers. The pan
+    // offset moves only src_rect while dest_point is independent, so
+    // either rect can leave its bounds: a negative src origin makes
+    // Texture::filterCoords shift dest right and leave a black band,
+    // and a dest pushed on-screen by start/end_point leaves the left
+    // of the screen undrawn. Clip src to the surface (shifting dest by
+    // the same amount), then clip dest to the screen (shifting src
+    // back), so the visible part always stays in place. dest tracks
+    // src 1:1 here: dest_rect was built with src_rect's size and
+    // ClipDestination preserves that equality.
+    {
+      const Size surf_size = frame.surface->GetSize();
+      const Size scr_size = system_.graphics().screen_size();
+      bool visible =
+          surf_size.width() > 0 && surf_size.height() > 0 &&
+          dest_rect.width() > 0 && dest_rect.height() > 0;
+
+      if (visible && src_rect.x() < 0) {
+        int shift = -src_rect.x();
+        src_rect = Rect(Point(0, src_rect.y()),
+                         Size(src_rect.width() - shift, src_rect.height()));
+        dest_rect = Rect(Point(dest_rect.x() + shift, dest_rect.y()),
+                          Size(dest_rect.width() - shift, dest_rect.height()));
+        if (src_rect.width() <= 0 || dest_rect.width() <= 0) visible = false;
+      }
+      if (visible && src_rect.y() < 0) {
+        int shift = -src_rect.y();
+        src_rect = Rect(Point(src_rect.x(), 0),
+                         Size(src_rect.width(), src_rect.height() - shift));
+        dest_rect = Rect(Point(dest_rect.x(), dest_rect.y() + shift),
+                          Size(dest_rect.width(), dest_rect.height() - shift));
+        if (src_rect.height() <= 0 || dest_rect.height() <= 0) visible = false;
+      }
+      if (visible &&
+          src_rect.x2() > surf_size.width()) {
+        int excess = src_rect.x2() - surf_size.width();
+        src_rect = Rect(src_rect.origin(),
+                         Size(src_rect.width() - excess, src_rect.height()));
+        dest_rect = Rect(dest_rect.origin(),
+                          Size(dest_rect.width() - excess, dest_rect.height()));
+        if (src_rect.width() <= 0 || dest_rect.width() <= 0) visible = false;
+      }
+      if (visible &&
+          src_rect.y2() > surf_size.height()) {
+        int excess = src_rect.y2() - surf_size.height();
+        src_rect = Rect(src_rect.origin(),
+                         Size(src_rect.width(), src_rect.height() - excess));
+        dest_rect = Rect(dest_rect.origin(),
+                          Size(dest_rect.width(), dest_rect.height() - excess));
+        if (src_rect.height() <= 0 || dest_rect.height() <= 0) visible = false;
+      }
+      if (visible && dest_rect.x() < 0) {
+        int shift = -dest_rect.x();
+        dest_rect = Rect(Point(0, dest_rect.y()), dest_rect.size());
+        src_rect = Rect(Point(src_rect.x() + shift, src_rect.y()),
+                         Size(src_rect.width() - shift, src_rect.height()));
+        if (src_rect.width() <= 0 || dest_rect.width() <= 0) visible = false;
+      }
+      if (visible && dest_rect.y() < 0) {
+        int shift = -dest_rect.y();
+        dest_rect = Rect(Point(dest_rect.x(), 0), dest_rect.size());
+        src_rect = Rect(Point(src_rect.x(), src_rect.y() + shift),
+                         Size(src_rect.width(), src_rect.height() - shift));
+        if (src_rect.height() <= 0 || dest_rect.height() <= 0) visible = false;
+      }
+      if (visible && dest_rect.x2() > scr_size.width()) {
+        int excess = dest_rect.x2() - scr_size.width();
+        dest_rect = Rect(dest_rect.origin(),
+                          Size(dest_rect.width() - excess, dest_rect.height()));
+        src_rect = Rect(src_rect.origin(),
+                         Size(src_rect.width() - excess, src_rect.height()));
+        if (src_rect.width() <= 0 || dest_rect.width() <= 0) visible = false;
+      }
+      if (visible && dest_rect.y2() > scr_size.height()) {
+        int excess = dest_rect.y2() - scr_size.height();
+        dest_rect = Rect(dest_rect.origin(),
+                          Size(dest_rect.width(), dest_rect.height() - excess));
+        src_rect = Rect(src_rect.origin(),
+                         Size(src_rect.width(), src_rect.height() - excess));
+        if (src_rect.height() <= 0 || dest_rect.height() <= 0) visible = false;
+      }
+      if (visible &&
+          src_rect.width() > 0 && src_rect.height() > 0 &&
+          src_rect.width() == dest_rect.width() &&
+          src_rect.height() == dest_rect.height())
+        frame.surface->RenderToScreen(src_rect, dest_rect, frame.opacity);
+    }
 
     if (tree) {
       *tree << "    [L:" << (std::distance(script_->layers().begin(), it) + 1)

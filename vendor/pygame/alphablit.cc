@@ -21,7 +21,7 @@
     pete@shinners.org
 */
 
-#include <SDL/SDL.h>
+#include <SDL.h>
 
 
 #define PYGAME_BLEND_ADD  0x1
@@ -102,13 +102,13 @@ static int SoftBlitPyGame(SDL_Surface *src, SDL_Rect *srcrect,
                 SDL_BlitInfo info;
 
                 /* Set up the blit information */
-                info.s_pixels = (Uint8 *)src->pixels + src->offset +
+                info.s_pixels = (Uint8 *)src->pixels  +
                                 (Uint16)srcrect->y*src->pitch +
                                 (Uint16)srcrect->x*src->format->BytesPerPixel;
                 info.s_width = srcrect->w;
                 info.s_height = srcrect->h;
                 info.s_skip=src->pitch-info.s_width*src->format->BytesPerPixel;
-                info.d_pixels = (Uint8 *)dst->pixels + dst->offset +
+                info.d_pixels = (Uint8 *)dst->pixels  +
                                 (Uint16)dstrect->y*dst->pitch +
                                 (Uint16)dstrect->x*dst->format->BytesPerPixel;
                 info.d_width = dstrect->w;
@@ -514,8 +514,8 @@ static void alphablit_colorkey(SDL_BlitInfo *info)
         int srcbpp = srcfmt->BytesPerPixel;
         int dstbpp = dstfmt->BytesPerPixel;
         int dR, dG, dB, dA, sR, sG, sB, sA;
-        int alpha = srcfmt->alpha;
-        Uint32 colorkey = srcfmt->colorkey;
+        int alpha = 255;
+        Uint32 colorkey = 0;
 
         while ( height-- )
         {
@@ -550,7 +550,7 @@ static void alphablit_solid(SDL_BlitInfo *info)
         int srcbpp = srcfmt->BytesPerPixel;
         int dstbpp = dstfmt->BytesPerPixel;
         int dR, dG, dB, dA, sR, sG, sB, sA;
-        int alpha = srcfmt->alpha;
+        int alpha = 255;
 
         while ( height-- )
         {

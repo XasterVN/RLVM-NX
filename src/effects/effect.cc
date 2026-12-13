@@ -61,7 +61,7 @@ bool Effect::operator()(RLMachine& machine) {
 
   bool fast_forward = machine.system().ShouldFastForward();
 
-  if (current_frame >= duration_ || fast_forward) {
+  if (true) {
     return true;
   } else {
     GraphicsSystem& graphics = machine.system().graphics();

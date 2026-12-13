@@ -115,6 +115,7 @@ std::string oggErrorCodeToString(int code) {
 
 OVKVoiceSample::OVKVoiceSample(fs::path file)
     : stream_(std::fopen(file.native().c_str(), "rb")), offset_(0), length_(0) {
+  if (!stream_) return;  // open failed; Decode() must not touch the stream
   std::fseek(stream_, 0, SEEK_END);
   length_ = ftell(stream_);
   std::fseek(stream_, 0, SEEK_SET);
@@ -132,6 +133,7 @@ OVKVoiceSample::~OVKVoiceSample() {
 
 char* OVKVoiceSample::Decode(int* size) {
   // This function has been mildly adapted from decode_koe_ogg in xclannad.
+  if (!stream_) return nullptr;
   fseek(stream_, offset_, 0);
 
   ov_callbacks callback;

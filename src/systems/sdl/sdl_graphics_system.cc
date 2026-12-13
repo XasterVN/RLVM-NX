@@ -29,11 +29,11 @@
 
 #include "systems/sdl/sdl_graphics_system.h"
 
-#include <SDL/SDL.h>
-#include <SDL/SDL_opengl.h>
+#include <SDL.h>
+#include <SDL_opengl.h>
 
 #if !defined(__APPLE__) && !defined(_WIN32)
-#include <SDL/SDL_image.h>
+#include <SDL_image.h>
 #include "../resources/48/rlvm_icon_48.xpm"
 #endif
 
@@ -108,7 +108,7 @@ void SDLGraphicsSystem::BeginFrame() {
 
   // Full screen shaking moves where the origin is.
   Point origin = GetScreenOrigin();
-  glTranslatef(origin.x(), origin.y(), 0);
+  // glTranslatef(origin.x(), origin.y(), 0);
 }
 
 void SDLGraphicsSystem::MarkScreenAsDirty(GraphicsUpdateType type) {
@@ -149,7 +149,7 @@ void SDLGraphicsSystem::EndFrame() {
 
   // Swap the buffers
   glFlush();
-  SDL_GL_SwapBuffers();
+  if (getenv("RLVM_FPS30") && getenv("RLVM_FPS30")[0] == '1') SDL_Delay(33); SDL_GL_SwapBuffers();
   ShowGLErrors();
 }
 
@@ -158,7 +158,7 @@ void SDLGraphicsSystem::RedrawLastFrame() {
   // by the bytecode and the first refresh() is called since we need a valid
   // copy of the screen to work with and we only snapshot the screen during
   // DrawManual() mode.
-  if (screen_contents_texture_valid_) {
+  if (false && screen_contents_texture_valid_) {
     // Redraw the screen
     glBindTexture(GL_TEXTURE_2D, screen_contents_texture_);
     glBegin(GL_QUADS);
@@ -188,7 +188,7 @@ void SDLGraphicsSystem::RedrawLastFrame() {
     glFlush();
 
     // Swap the buffers
-    SDL_GL_SwapBuffers();
+    if (getenv("RLVM_FPS30") && getenv("RLVM_FPS30")[0] == '1') SDL_Delay(33); SDL_GL_SwapBuffers();
     ShowGLErrors();
   }
 }
@@ -349,6 +349,10 @@ void SDLGraphicsSystem::SetupVideo() {
 
   // Create a small 32x32 texture for storing what's behind the mouse
   // cursor.
+  if (screen_contents_texture_ != 0) {
+    glDeleteTextures(1, &screen_contents_texture_);
+    screen_contents_texture_ = 0;
+  }
   glGenTextures(1, &screen_contents_texture_);
   glBindTexture(GL_TEXTURE_2D, screen_contents_texture_);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -368,7 +372,12 @@ void SDLGraphicsSystem::SetupVideo() {
   ShowGLErrors();
 }
 
-SDLGraphicsSystem::~SDLGraphicsSystem() {}
+SDLGraphicsSystem::~SDLGraphicsSystem() {
+  if (screen_) {
+    SDL_FreeSurface(screen_);
+    screen_ = NULL;
+  }
+}
 
 void SDLGraphicsSystem::ExecuteGraphicsSystem(RLMachine& machine) {
   // For now, nothing, but later, we need to put all code each cycle
@@ -553,7 +562,19 @@ static SDL_Surface* newSurfaceFromRGBAData(int w,
     flags = tmp->flags & (SDL_SRCCOLORKEY | SDL_SRCALPHA | SDL_RLEACCELOK);
   }
 
-  SDL_Surface* surf = SDL_ConvertSurface(tmp, tmp->format, flags);
+  // Convert to a canonical 32-bit format. The temporary surface above
+  // carries Amask=0 for non-mask files, and SDL_ConvertSurface with
+  // tmp->format would keep that: the alpha channel would be dropped
+  // entirely (treated as missing, not 255), and any later alpha blend
+  // would read garbage. Both mask and opaque files therefore convert to
+  // ABGR8888 ( matching the ABGR byte order GRPCONV writes into |data|):
+  // mask files keep their real per-pixel alpha, opaque files upload as
+  // fully opaque (alpha 255), and every loaded surface keeps a 4-byte
+  // alpha channel so determineProperties never takes the 3-byte GL_RGB
+  // short path (which, alongside the BGRA+REV path, made the Switch stub
+  // treat alpha 0 as opaque black around e.g. selection text).
+  SDL_Surface* surf;
+  surf = SDL_ConvertSurfaceFormat(tmp, SDL_PIXELFORMAT_ABGR8888, flags);
   SDL_FreeSurface(tmp);
   return surf;
 }
@@ -600,10 +621,21 @@ std::shared_ptr<const Surface> SDLGraphicsSystem::LoadSurfaceFromFile(
     throw SystemError("Failure in GRPCONV.");
   }
   // do not free until SDL_FreeSurface() is called on the surface using it
-  char* mem = (char*)malloc(conv->Width() * conv->Height() * 4 + 1024);
+  if (conv->Width() <= 0 || conv->Height() <= 0) {
+    std::ostringstream oss;
+    oss << "Invalid dimensions in image file \"" << short_filename << "\".";
+    throw rlvm::Exception(oss.str());
+  }
+  char* mem = (char*)malloc((size_t)conv->Width() * conv->Height() * 4 + 1024);
+  if (!mem) {
+    std::ostringstream oss;
+    oss << "Out of memory decoding image file \"" << short_filename << "\".";
+    throw rlvm::Exception(oss.str());
+  }
   SDL_Surface* s = 0;
+  MaskType is_mask = NO_MASK;
   if (conv->Read(mem)) {
-    MaskType is_mask = conv->IsMask() ? ALPHA_MASK : NO_MASK;
+    is_mask = conv->IsMask() ? ALPHA_MASK : NO_MASK;
     if (is_mask == ALPHA_MASK) {
       int len = conv->Width() * conv->Height();
       unsigned int* d = (unsigned int*)mem;
@@ -619,6 +651,11 @@ std::shared_ptr<const Surface> SDLGraphicsSystem::LoadSurfaceFromFile(
     }
 
     s = newSurfaceFromRGBAData(conv->Width(), conv->Height(), mem, is_mask);
+  } else {
+    std::ostringstream oss;
+    oss << "Failed to decode image file \"" << short_filename << "\".";
+    free(mem);
+    throw rlvm::Exception(oss.str());
   }
   free(mem);
 
@@ -640,6 +677,11 @@ std::shared_ptr<const Surface> SDLGraphicsSystem::LoadSurfaceFromFile(
 
   std::shared_ptr<Surface> surface_to_ret(
       new SDLSurface(this, s, region_table));
+  // Alpha-mask files (e.g. the CLANNAD "KEY" logo) must upload as GL_ALPHA
+  // textures; without this the loader's real per-pixel alpha is read as
+  // RGBA colour and the transparent area renders as an opaque black rect.
+  if (is_mask == ALPHA_MASK)
+    surface_to_ret->SetIsMask(true);
   // handle tone curve effect loading
   if (short_filename.find("?") != short_filename.npos) {
     std::string effect_no_str =

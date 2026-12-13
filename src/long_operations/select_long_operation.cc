@@ -230,6 +230,29 @@ bool NormalSelectLongOperation::MouseButtonStateChanged(MouseButton mouseButton,
   return false;
 }
 
+bool NormalSelectLongOperation::KeyStateChanged(KeyCode key_code, bool pressed) {
+  if (!pressed)
+    return false;
+
+  switch (key_code) {
+    case RLKEY_UP:
+    case RLKEY_KP8:
+      text_window_->HighlightPrevSelection();
+      return true;
+    case RLKEY_DOWN:
+    case RLKEY_KP2:
+      text_window_->HighlightNextSelection();
+      return true;
+    case RLKEY_RETURN:
+    case RLKEY_SPACE:
+      text_window_->SelectCurrentSelection();
+      return true;
+    default:
+      break;
+  }
+  return false;
+}
+
 // -----------------------------------------------------------------------
 // ButtonSelectLongOperation
 // -----------------------------------------------------------------------
@@ -433,6 +456,52 @@ bool ButtonSelectLongOperation::MouseButtonStateChanged(MouseButton mouseButton,
       break;
   }
 
+  return false;
+}
+
+bool ButtonSelectLongOperation::KeyStateChanged(KeyCode key_code, bool pressed) {
+  if (!pressed || buttons_.empty())
+    return false;
+
+  switch (key_code) {
+    case RLKEY_UP:
+    case RLKEY_KP8:
+      if (highlighted_item_ == -1) {
+        highlighted_item_ = buttons_.size() - 1;
+      } else {
+        do {
+          highlighted_item_ = (highlighted_item_ <= 0) ? buttons_.size() - 1 : highlighted_item_ - 1;
+        } while (!buttons_[highlighted_item_].enabled && highlighted_item_ != 0);
+      }
+      if (machine_.system().sound().HasSe(0))
+        machine_.system().sound().PlaySe(0);
+      machine_.system().text().SetMousePosition(buttons_[highlighted_item_].bounding_rect.origin() + Size(buttons_[highlighted_item_].bounding_rect.width() / 2, buttons_[highlighted_item_].bounding_rect.height() / 2));
+      machine_.system().graphics().MarkScreenAsDirty(GUT_TEXTSYS);
+      return true;
+    case RLKEY_DOWN:
+    case RLKEY_KP2:
+      if (highlighted_item_ == -1) {
+        highlighted_item_ = 0;
+      } else {
+        do {
+          highlighted_item_ = (highlighted_item_ + 1) % buttons_.size();
+        } while (!buttons_[highlighted_item_].enabled && highlighted_item_ != 0);
+      }
+      if (machine_.system().sound().HasSe(0))
+        machine_.system().sound().PlaySe(0);
+      machine_.system().text().SetMousePosition(buttons_[highlighted_item_].bounding_rect.origin() + Size(buttons_[highlighted_item_].bounding_rect.width() / 2, buttons_[highlighted_item_].bounding_rect.height() / 2));
+      machine_.system().graphics().MarkScreenAsDirty(GUT_TEXTSYS);
+      return true;
+    case RLKEY_RETURN:
+    case RLKEY_SPACE:
+      if (highlighted_item_ >= 0 && highlighted_item_ < (int)buttons_.size() && buttons_[highlighted_item_].enabled) {
+        SelectByIndex(buttons_[highlighted_item_].id);
+        return true;
+      }
+      break;
+    default:
+      break;
+  }
   return false;
 }
 

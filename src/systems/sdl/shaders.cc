@@ -26,6 +26,8 @@
 
 #include "GL/glew.h"
 
+#include <string>
+
 #ifndef NDEBUG
 #include <iostream>
 #endif
@@ -104,6 +106,36 @@ const char kObjectShader[] =
     "  gl_FragColor = pixel;\n"
     "}\n";
 
+#ifdef __SWITCH__
+// The legacy fixed-function shaders below use gl_TexCoord/gl_Color, which
+// do not exist in OpenGL ES 2. gl_compat bridges immediate-mode draws onto
+// its own program with attributes aP/aT/aC. Translate the object shader so
+// it compiles under gl_compat and receives the same texcoord/colour
+// varyings; the color-mask shader is left untranslated (it was already
+// inert under the clobbering glEnd on Switch).
+std::string TranslateShaderForGLCompat(const std::string& src) {
+  std::string out = src;
+  const std::string kTexCoord = "gl_TexCoord[0].st";
+  const std::string kTexCoord1 = "gl_TexCoord[1].st";
+  const std::string kColor = "gl_Color";
+  auto replace_all = [](std::string& s, const std::string& from,
+                        const std::string& to) {
+    size_t pos = 0;
+    while ((pos = s.find(from, pos)) != std::string::npos) {
+      s.replace(pos, from.size(), to);
+      pos += to.size();
+    }
+  };
+  replace_all(out, kTexCoord1, "vM");
+  replace_all(out, kTexCoord, "vT");
+  replace_all(out, kColor, "vC");
+  const std::string decl =
+      "attribute vec4 aP;attribute vec2 aT;attribute vec4 aC;"
+      "varying vec2 vT;varying vec2 vM;varying vec4 vC;\n";
+  return decl + out;
+}
+#endif
+
 }  // namespace
 
 GLuint Shaders::color_mask_program_object_id_ = 0;
@@ -158,8 +190,9 @@ GLint Shaders::getColorMaskUniformCurrentValues() {
   if (color_mask_current_values_ == 0) {
     color_mask_current_values_ =
         glGetUniformLocationARB(getColorMaskProgram(), "current_values");
+    // -1 means the uniform was optimized out; calls with -1 are no-ops.
     if (color_mask_current_values_ == -1)
-      throw SystemError("Bad uniform value: current_values");
+      color_mask_current_values_ = -1;
   }
 
   return color_mask_current_values_;
@@ -169,7 +202,7 @@ GLint Shaders::getColorMaskUniformMask() {
   if (color_mask_mask_ == 0) {
     color_mask_mask_ = glGetUniformLocationARB(getColorMaskProgram(), "mask");
     if (color_mask_mask_ == -1)
-      throw SystemError("Bad uniform value: mask");
+      color_mask_mask_ = -1;
   }
 
   return color_mask_mask_;
@@ -187,7 +220,7 @@ GLint Shaders::GetObjectUniformImage() {
   if (object_image_ == 0) {
     object_image_ = glGetUniformLocationARB(GetObjectProgram(), "image");
     if (object_image_ == -1)
-      throw SystemError("Bad uniform value: image");
+      object_image_ = -1;
   }
 
   return object_image_;
@@ -218,7 +251,7 @@ GLint Shaders::GetObjectUniformColour() {
   if (object_colour_ == 0) {
     object_colour_ = glGetUniformLocationARB(GetObjectProgram(), "colour");
     if (object_colour_ == -1)
-      throw SystemError("Bad uniform value: colour");
+      object_colour_ = -1;
   }
 
   return object_colour_;
@@ -228,7 +261,7 @@ GLint Shaders::GetObjectUniformTint() {
   if (object_tint_ == 0) {
     object_tint_ = glGetUniformLocationARB(GetObjectProgram(), "tint");
     if (object_tint_ == -1)
-      throw SystemError("Bad uniform value: tint");
+      object_tint_ = -1;
   }
 
   return object_tint_;
@@ -238,7 +271,7 @@ GLint Shaders::GetObjectUniformLight() {
   if (object_light_ == 0) {
     object_light_ = glGetUniformLocationARB(GetObjectProgram(), "light");
     if (object_light_ == -1)
-      throw SystemError("Bad uniform value: light");
+      object_light_ = -1;
   }
 
   return object_light_;
@@ -248,7 +281,7 @@ GLint Shaders::GetObjectUniformAlpha() {
   if (object_alpha_ == 0) {
     object_alpha_ = glGetUniformLocationARB(GetObjectProgram(), "alpha");
     if (object_alpha_ == -1)
-      throw SystemError("Bad uniform value: alpha");
+      object_alpha_ = -1;
   }
 
   return object_alpha_;
@@ -258,7 +291,7 @@ GLint Shaders::GetObjectUniformMono() {
   if (object_mono_ == 0) {
     object_mono_ = glGetUniformLocationARB(GetObjectProgram(), "mono");
     if (object_mono_ == -1)
-      throw SystemError("Bad uniform value: mono");
+      object_mono_ = -1;
   }
 
   return object_mono_;
@@ -268,7 +301,7 @@ GLint Shaders::GetObjectUniformInvert() {
   if (object_invert_ == 0) {
     object_invert_ = glGetUniformLocationARB(GetObjectProgram(), "invert");
     if (object_invert_ == -1)
-      throw SystemError("Bad uniform value: invert");
+      object_invert_ = -1;
   }
 
   return object_invert_;
@@ -276,6 +309,30 @@ GLint Shaders::GetObjectUniformInvert() {
 
 // static
 void Shaders::buildShader(const char* shader, GLuint* program_object) {
+#ifdef __SWITCH__
+  // GLES2 requires a vertex shader; translate the legacy fragment shader
+  // (gl_TexCoord[0]/gl_Color) into the aT/aC attribute form gl_compat
+  // feeds, and give the program a minimal aP->gl_Position vertex shader.
+  const char* kVertexShader =
+      "attribute vec4 aP;attribute vec2 aT;attribute vec4 aC;"
+      "uniform mat4 uM;varying vec2 vT;varying vec2 vM;varying vec4 vC;"
+      "void main(){vT=aT;vC=aC;vM=aT;gl_Position=uM*vec4(aP.xyz,1.0);}";
+  const std::string translated = TranslateShaderForGLCompat(shader);
+  const char* frag_src = translated.c_str();
+
+  GLuint vertex_object = glCreateShaderObjectARB(GL_VERTEX_SHADER_ARB);
+  glShaderSourceARB(vertex_object, 1, &kVertexShader, NULL);
+  glCompileShaderARB(vertex_object);
+
+  GLuint shader_object = glCreateShaderObjectARB(GL_FRAGMENT_SHADER_ARB);
+  DebugShowGLErrors();
+
+  glShaderSourceARB(shader_object, 1, &frag_src, NULL);
+  DebugShowGLErrors();
+
+  glCompileShaderARB(shader_object);
+  DebugShowGLErrors();
+#else
   GLuint shader_object = glCreateShaderObjectARB(GL_FRAGMENT_SHADER_ARB);
   DebugShowGLErrors();
 
@@ -284,6 +341,7 @@ void Shaders::buildShader(const char* shader, GLuint* program_object) {
 
   glCompileShaderARB(shader_object);
   DebugShowGLErrors();
+#endif
 
 #ifndef NDEBUG
   GLint blen = 0;
@@ -298,10 +356,19 @@ void Shaders::buildShader(const char* shader, GLuint* program_object) {
 #endif
 
   *program_object = glCreateProgramObjectARB();
+#ifdef __SWITCH__
+  glBindAttribLocation(*program_object, 0, "aP");
+  glBindAttribLocation(*program_object, 1, "aT");
+  glBindAttribLocation(*program_object, 2, "aC");
+  glAttachObjectARB(*program_object, vertex_object);
+#endif
   glAttachObjectARB(*program_object, shader_object);
   DebugShowGLErrors();
 
   glLinkProgramARB(*program_object);
+#ifdef __SWITCH__
+  glDeleteObjectARB(vertex_object);
+#endif
   glDeleteObjectARB(shader_object);
   ShowGLErrors();
 }

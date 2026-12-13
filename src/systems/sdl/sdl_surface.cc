@@ -27,7 +27,8 @@
 
 #include "systems/sdl/sdl_surface.h"
 
-#include <SDL/SDL.h>
+#include <SDL.h>
+#include <algorithm>
 #include <iostream>
 #include <sstream>
 #include <vector>
@@ -394,40 +395,135 @@ void SDLSurface::BlitToSurface(Surface& dest_surface,
   RectToSDLRect(src, &src_rect);
   RectToSDLRect(dst, &dest_rect);
 
-  if (src.size() != dst.size()) {
-    // Blit the source rectangle into its own image.
-    SDL_Surface* src_image = buildNewSurface(src.size());
-    if (pygame_AlphaBlit(surface_, &src_rect, src_image, NULL))
-      reportSDLError("SDL_BlitSurface", "SDLGraphicsSystem::blitSurfaceToDC()");
+  if (!use_src_alpha) {
+    // Opaque copy: no blending, alpha of the destination is left alone.
+    if (src.size() != dst.size()) {
+      SDL_Surface* src_image = buildNewSurface(src.size());
+      if (SDL_BlitSurface(surface_, &src_rect, src_image, NULL))
+        reportSDLError("SDL_BlitSurface",
+                       "SDLGraphicsSystem::blitSurfaceToDC()");
 
-    SDL_Surface* tmp = buildNewSurface(dst.size());
-    pygame_stretch(src_image, tmp);
+      SDL_Surface* tmp = buildNewSurface(dst.size());
+      pygame_stretch(src_image, tmp);
 
-    if (use_src_alpha) {
-      if (SDL_SetAlpha(tmp, SDL_SRCALPHA, alpha))
-        reportSDLError("SDL_SetAlpha", "SDLGraphicsSystem::blitSurfaceToDC()");
-    } else {
       if (SDL_SetAlpha(tmp, 0, 0))
-        reportSDLError("SDL_SetAlpha", "SDLGraphicsSystem::blitSurfaceToDC()");
-    }
+        reportSDLError("SDL_SetAlpha",
+                       "SDLGraphicsSystem::blitSurfaceToDC()");
+      if (SDL_BlitSurface(tmp, NULL, sdl_dest_surface.surface(), &dest_rect))
+        reportSDLError("SDL_BlitSurface",
+                       "SDLGraphicsSystem::blitSurfaceToDC()");
 
-    if (SDL_BlitSurface(tmp, NULL, sdl_dest_surface.surface(), &dest_rect))
-      reportSDLError("SDL_BlitSurface", "SDLGraphicsSystem::blitSurfaceToDC()");
-
-    SDL_FreeSurface(tmp);
-    SDL_FreeSurface(src_image);
-  } else {
-    if (use_src_alpha) {
-      if (SDL_SetAlpha(surface_, SDL_SRCALPHA, alpha))
-        reportSDLError("SDL_SetAlpha", "SDLGraphicsSystem::blitSurfaceToDC()");
+      SDL_FreeSurface(tmp);
+      SDL_FreeSurface(src_image);
     } else {
       if (SDL_SetAlpha(surface_, 0, 0))
-        reportSDLError("SDL_SetAlpha", "SDLGraphicsSystem::blitSurfaceToDC()");
+        reportSDLError("SDL_SetAlpha",
+                       "SDLGraphicsSystem::blitSurfaceToDC()");
+      if (SDL_BlitSurface(
+              surface_, &src_rect, sdl_dest_surface.surface(), &dest_rect))
+        reportSDLError("SDL_BlitSurface",
+                       "SDLGraphicsSystem::blitSurfaceToDC()");
+    }
+  } else {
+    // SDL1 blend semantics. SDL2's SDL_BlitSurface with blend mode writes
+    // the *destination* alpha channel too, but DC surfaces are allocated
+    // via Fill(Black) with alpha 255, so a Porter-Duff "over" on the
+    // destination alpha (out_a = ea + da*(255-ea)/255) keeps them opaque
+    // while letting a fully transparent destination (e.g. a Clear()ed
+    // selection banner) stay transparent where the source is transparent
+    // instead of becoming opaque black. RGB is un-premultiplied by out_a
+    // so semi-transparent edges are not darkened twice when the result is
+    // later drawn with SRC_ALPHA blending; for an opaque destination
+    // (out_a == 255) this reduces to the plain RGB mix. Reading the
+    // source alpha via SDL_GetRGBA makes this independent of whether the
+    // source surface's format carries an alpha channel at all (non-mask
+    // files are converted to a format with Amask=0, where the alpha byte
+    // must be treated as fully opaque).
+    SDL_Surface* src_surf = surface_;
+    const SDL_Rect* eff_src = &src_rect;
+    SDL_Surface* stretched = NULL;
+    SDL_Surface* stretched_from = NULL;
+    if (src.size() != dst.size()) {
+      stretched_from = buildNewSurface(src.size());
+      if (SDL_BlitSurface(surface_, &src_rect, stretched_from, NULL))
+        reportSDLError("SDL_BlitSurface",
+                       "SDLGraphicsSystem::blitSurfaceToDC()");
+      stretched = buildNewSurface(dst.size());
+      pygame_stretch(stretched_from, stretched);
+      src_surf = stretched;
+      eff_src = NULL;
     }
 
-    if (SDL_BlitSurface(
-            surface_, &src_rect, sdl_dest_surface.surface(), &dest_rect))
-      reportSDLError("SDL_BlitSurface", "SDLGraphicsSystem::blitSurfaceToDC()");
+    SDL_Surface* dst_surf = sdl_dest_surface.surface();
+    const int sw = eff_src ? eff_src->w : src_surf->w;
+    const int sh = eff_src ? eff_src->h : src_surf->h;
+    const int sx0 = eff_src ? eff_src->x : 0;
+    const int sy0 = eff_src ? eff_src->y : 0;
+
+    // Clip the source rect to the source surface and the destination rect
+    // to the destination surface, shifting the other rect in lockstep.
+    int cx0 = std::max(0, sx0), cy0 = std::max(0, sy0);
+    int cx1 = std::min(src_surf->w, sx0 + sw);
+    int cy1 = std::min(src_surf->h, sy0 + sh);
+    int dx0 = dest_rect.x + (cx0 - sx0), dy0 = dest_rect.y + (cy0 - sy0);
+    int dx1 = std::min(dst_surf->w, dx0 + (cx1 - cx0));
+    int dy1 = std::min(dst_surf->h, dy0 + (cy1 - cy0));
+
+    if (cx1 > cx0 && cy1 > cy0 && dx1 > dx0 && dy1 > dy0) {
+      SDL_LockSurface(src_surf);
+      SDL_LockSurface(dst_surf);
+      const bool src_has_alpha = src_surf->format->Amask != 0;
+      const bool dst_has_alpha = dst_surf->format->Amask != 0;
+      const int width = dx1 - dx0;
+      for (int row = 0; row < dy1 - dy0; ++row) {
+        const char* srow = static_cast<const char*>(src_surf->pixels) +
+                           (cy0 + row) * src_surf->pitch +
+                           cx0 * src_surf->format->BytesPerPixel;
+        char* drow = static_cast<char*>(dst_surf->pixels) +
+                     (dy0 + row) * dst_surf->pitch +
+                     dx0 * dst_surf->format->BytesPerPixel;
+        const int sbpp = src_surf->format->BytesPerPixel;
+        const int dbpp = dst_surf->format->BytesPerPixel;
+        for (int col = 0; col < width; ++col) {
+          Uint32 spx = 0, dpx = 0;
+          memcpy(&spx, srow + col * sbpp, sbpp);
+          memcpy(&dpx, drow + col * dbpp, dbpp);
+          Uint8 sr, sg, sb, sa, dr, dg, db, da;
+          SDL_GetRGBA(spx, src_surf->format, &sr, &sg, &sb, &sa);
+          SDL_GetRGBA(dpx, dst_surf->format, &dr, &dg, &db, &da);
+          if (!src_has_alpha) sa = 255;
+          const int ea = (sa * alpha + 127) / 255;
+          const int ia = 255 - ea;
+          int out_r = (sr * ea + dr * ia + 127) / 255;
+          int out_g = (sg * ea + dg * ia + 127) / 255;
+          int out_b = (sb * ea + db * ia + 127) / 255;
+          // Porter-Duff "over" for the destination alpha: transparent
+          // stays transparent, opaque stays opaque.
+          Uint8 out_a = da;
+          if (dst_has_alpha)
+            out_a = static_cast<Uint8>(ea + (da * ia + 127) / 255);
+          // Un-premultiply to straight alpha for the non-opaque case.
+          if (dst_has_alpha && out_a > 0 && out_a < 255) {
+            out_r = std::min(255, (out_r * 255 + out_a / 2) / out_a);
+            out_g = std::min(255, (out_g * 255 + out_a / 2) / out_a);
+            out_b = std::min(255, (out_b * 255 + out_a / 2) / out_a);
+          }
+          dr = static_cast<Uint8>(out_r);
+          dg = static_cast<Uint8>(out_g);
+          db = static_cast<Uint8>(out_b);
+          da = out_a;
+          // Re-map through the destination format so we write exactly the
+          // channels the destination carries.
+          const Uint32 out = SDL_MapRGBA(dst_surf->format, dr, dg, db, da);
+          memcpy(drow + col * dbpp, &out, dbpp);
+        }
+      }
+      SDL_UnlockSurface(dst_surf);
+      SDL_UnlockSurface(src_surf);
+    }
+
+    if (stretched) SDL_FreeSurface(stretched);
+    if (stretched_from) SDL_FreeSurface(stretched_from);
   }
   sdl_dest_surface.markWrittenTo(dst);
 }
@@ -446,11 +542,12 @@ void SDLSurface::blitFROMSurface(SDL_Surface* src_surface,
   RectToSDLRect(dst, &dest_rect);
 
   if (use_src_alpha) {
-    if (pygame_AlphaBlit(src_surface, &src_rect, surface_, &dest_rect))
+
+    if (SDL_SetSurfaceBlendMode(src_surface, SDL_BLENDMODE_NONE); SDL_BlitSurface(src_surface, &src_rect, surface_, &dest_rect))
       reportSDLError("pygame_AlphaBlit",
                      "SDLGraphicsSystem::blitSurfaceToDC()");
   } else {
-    if (SDL_BlitSurface(src_surface, &src_rect, surface_, &dest_rect))
+    if (SDL_SetSurfaceBlendMode(src_surface, SDL_BLENDMODE_NONE); SDL_BlitSurface(src_surface, &src_rect, surface_, &dest_rect))
       reportSDLError("SDL_BlitSurface", "SDLGraphicsSystem::blitSurfaceToDC()");
   }
 
@@ -472,7 +569,15 @@ static void determineProperties(SDL_Surface* surface,
 
     // Determine the byte order of the surface
     SDL_PixelFormat* format = surface->format;
-    if (bytes_per_pixel == 4) {
+    if (is_mask) {
+      // Mask surfaces upload as GL_ALPHA (handled below): the alpha byte is
+      // the fourth byte, here forcing RGBA keeps the Switch stub's GL_ALPHA
+      // expansion (255,255,255,src_alpha) from picking up the OSX BGRA +
+      // REVERSED path, which would swap in the blue channel as alpha and
+      // render the transparent area opaque black.
+      byte_order = GL_RGBA;
+      byte_type = GL_UNSIGNED_BYTE;
+    } else if (bytes_per_pixel == 4) {
       // If the order is RGBA...
       if (format->Rmask == 0xFF000000 && format->Amask == 0xFF)
         byte_order = GL_RGBA;

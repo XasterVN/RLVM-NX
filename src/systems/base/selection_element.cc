@@ -74,6 +74,16 @@ void SelectionElement::SetMousePosition(const Point& pos) {
   }
 }
 
+void SelectionElement::set_highlighted(bool h) {
+  bool start_value = is_highlighted_;
+  is_highlighted_ = h;
+  if (start_value != is_highlighted_) {
+    system_.graphics().MarkScreenAsDirty(GUT_TEXTSYS);
+    if (is_highlighted_ && system_.sound().HasSe(0))
+      system_.sound().PlaySe(0);
+  }
+}
+
 bool SelectionElement::HandleMouseClick(const Point& pos, bool pressed) {
   if (pressed == false && IsHighlighted(pos)) {
     // Released within the button
@@ -97,4 +107,9 @@ void SelectionElement::Render() {
   Size s = target->GetSize();
 
   target->RenderToScreen(Rect(Point(0, 0), s), Rect(pos_, s), 255);
+}
+
+Point SelectionElement::GetCenter() const {
+  Size s = normal_image_->GetSize();
+  return pos_ + Size(s.width() / 2, s.height() / 2);
 }

@@ -28,7 +28,7 @@
 #ifndef SRC_SYSTEMS_SDL_SDL_MUSIC_H_
 #define SRC_SYSTEMS_SDL_SDL_MUSIC_H_
 
-#include <SDL/SDL_mixer.h>
+#include <SDL_mixer.h>
 
 #include <memory>
 #include <string>
@@ -94,13 +94,12 @@ class SDLMusic : public std::enable_shared_from_this<SDLMusic> {
   static void SetBgmEnabled(const int in) { s_bgm_enabled = in; }
 
   // What volume we should play this at normally.
-  static void SetComputedBgmVolume(const int in) {
-    s_computed_bgm_vol = in / 2;
-  }
+  static void SetComputedBgmVolume(const int in);
 
  private:
   // Builds an SDLMusic object.
-  SDLMusic(const SoundSystem::DSTrack& track, WAVFILE* wav);
+  SDLMusic(const SoundSystem::DSTrack& track, WAVFILE* wav,
+           Mix_Chunk* nwa_chunk = nullptr);
 
   // Callback function to Mix_HookMusic.
   //
@@ -113,6 +112,10 @@ class SDLMusic : public std::enable_shared_from_this<SDLMusic> {
 
   // Underlying data stream. (These classes stolen from xclannad.)
   WAVFILE* file_;
+
+  // Decoded .nwa chunk owned by this instance (played on channel 16).
+  Mix_Chunk* nwa_chunk_ = nullptr;
+  bool nwa_playing_ = false;
 
   // The underlying track information
   const SoundSystem::DSTrack& track_;
@@ -134,6 +137,11 @@ class SDLMusic : public std::enable_shared_from_this<SDLMusic> {
 
   // The currently playing track.
   static std::shared_ptr<SDLMusic> s_currently_playing;
+
+  // Track retired by the SDL_mixer audio callback; destroyed on the main
+  // thread (under SDLAudioLocker) by the next FadeIn / destructor, never
+  // inside the locked audio callback.
+  static std::shared_ptr<SDLMusic> s_pending_destroy;
 
   // Whether we should even be playing music.
   static bool s_bgm_enabled;

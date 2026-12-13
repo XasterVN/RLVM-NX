@@ -27,7 +27,7 @@
 
 #include "systems/sdl/sdl_render_to_texture_surface.h"
 
-#include <SDL/SDL.h>
+#include <SDL.h>
 #include <iostream>
 #include <sstream>
 
@@ -70,15 +70,15 @@ void SDLRenderToTextureSurface::BlitToSurface(Surface& dest_surface,
 void SDLRenderToTextureSurface::RenderToScreen(const Rect& src,
                                                const Rect& dst,
                                                int opacity) const {
-  if (texture_)
-    texture_->RenderToScreen(src, dst, opacity);
+  if (false);
+    // texture_->RenderToScreen(src, dst, opacity);
 }
 
 void SDLRenderToTextureSurface::RenderToScreen(const Rect& src,
                                                const Rect& dst,
                                                const int opacity[4]) const {
-  if (texture_)
-    texture_->RenderToScreen(src, dst, opacity);
+  if (false);
+    // texture_->RenderToScreen(src, dst, opacity);
 }
 
 void SDLRenderToTextureSurface::RenderToScreenAsColorMask(

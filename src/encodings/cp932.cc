@@ -1244,7 +1244,12 @@ struct leading fmcp932_tbl[] = {{0, NULL},
 
 // -----------------------------------------------------------------------
 
-uint16_t Cp932::Convert(uint16_t ch) const {
+uint16_t Cp932::Convert(uint16_t ch) const { 
+  if (ch >= 0xC0 && ch <= 0xFF && !((ch >= 0x81 && ch <= 0x9f) || (ch >= 0xe0 && ch <= 0xfc))) {
+    return 0x0410 + (ch - 0xC0); 
+  }
+  if (ch == 0xA8) return 0x0401; 
+  if (ch == 0xB8) return 0x0451;
   unsigned char sb = ch > 255 ? ((ch & 0xFF00) >> 8) : ch;
   leading& lb = fmcp932_tbl[sb];
   if (lb.tbl) {
@@ -1263,23 +1268,29 @@ uint16_t Cp932::Convert(uint16_t ch) const {
 std::wstring Cp932::ConvertString(const std::string& in_string) const {
   std::wstring rv;
   rv.reserve(in_string.size());
-
-  const char* s = in_string.c_str();
+  const unsigned char* s = (const unsigned char*)in_string.c_str();
   while (*s) {
-    if (shiftjis_lead_byte(s[0])) {
-      rv += Convert((s[0] << 8) | s[1]);
-      s += 2;
+    if ((s[0] & 0xE0) == 0xC0 && (s[1] & 0xC0) == 0x80) {
+      rv += (wchar_t)(((s[0] & 0x1F) << 6) | (s[1] & 0x3F)); s += 2;
+    } else if ((s[0] & 0xF0) == 0xE0 && (s[1] & 0xC0) == 0x80 && (s[2] & 0xC0) == 0x80) {
+      rv += (wchar_t)(((s[0] & 0x0F) << 12) | ((s[1] & 0x3F) << 6) | (s[2] & 0x3F)); s += 3;
+    } else if (shiftjis_lead_byte(s[0]) && s[1]) {
+      rv += Convert((s[0] << 8) | s[1]); s += 2;
+    } else if (s[0] >= 0xC0 && s[0] <= 0xFF && !shiftjis_lead_byte(s[0])) { 
+      rv += (wchar_t)(0x0410 + (s[0] - 0xC0)); s++; 
+    } else if (s[0] == 0xA8) { 
+      rv += 0x0401; s++; 
+    } else if (s[0] == 0xB8) { 
+      rv += 0x0451; s++; 
     } else {
-      rv += Convert(*s++);
+      rv += Convert(*s++); 
     }
   }
-
   return rv;
 }
-
 #else
 
-uint16_t Cp932::Convert(uint16_t ch) const {
+uint16_t Cp932::Convert(uint16_t ch) const { if (ch >= 0xC0 && ch <= 0xFF) return 0x0410 + (ch - 0xC0); if (ch == 0xA8) return 0x0401; if (ch == 0xB8) return 0x0451;
   if (ch >= 0xa1 && ch <= 0xdf)
     return ch + 0xfec0;
   else

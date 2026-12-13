@@ -177,12 +177,11 @@ class TextWindow {
   int insertion_point_y() const { return text_insertion_point_y_; }
   void offset_insertion_point_x(int offset) { text_insertion_point_x_ += offset; }
   void offset_insertion_point_y(int offset) { text_insertion_point_y_ += offset; }
-  void set_insertion_point_x(int x) { text_insertion_point_x_ = x; }
+  void set_insertion_point_x(int x) { if (x > 0 || text_insertion_point_x_ == 0) text_insertion_point_x_ = x; }
   void set_insertion_point_y(int y) { text_insertion_point_y_ = y; }
 
-  int line_height() const {
-    return font_size_in_pixels_ + y_spacing_ + ruby_size_;
-  }
+  int scaled_font_size_in_pixels() const;
+  int line_height() const;
 
   // Loads |filename| into face slot |index|.
   void FaceOpen(const std::string& filename, int index);
@@ -241,6 +240,10 @@ class TextWindow {
   virtual void SetSelectionCallback(const std::function<void(int)>& func);
 
   void EndSelectionMode();
+
+  void HighlightNextSelection();
+  void HighlightPrevSelection();
+  void SelectCurrentSelection();
 
  protected:
   // Accessor for the |selection_callback_| for TextWindow subclasses

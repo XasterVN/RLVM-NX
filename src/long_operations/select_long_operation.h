@@ -105,6 +105,7 @@ class NormalSelectLongOperation : public SelectLongOperation {
   // Overridden from EventListener:
   virtual void MouseMotion(const Point&) override;
   virtual bool MouseButtonStateChanged(MouseButton mouseButton, bool pressed) override;
+  virtual bool KeyStateChanged(KeyCode key_code, bool pressed) override;
 
  private:
   std::shared_ptr<TextWindow> text_window_;
@@ -127,6 +128,7 @@ class ButtonSelectLongOperation : public SelectLongOperation,
   virtual void MouseMotion(const Point&) override;
   virtual bool MouseButtonStateChanged(MouseButton mouseButton,
                                        bool pressed) override;
+  virtual bool KeyStateChanged(KeyCode key_code, bool pressed) override;
 
   // Overridden from Renderable:
   virtual void Render(std::ostream* tree) override;

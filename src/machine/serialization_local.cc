@@ -89,10 +89,19 @@ namespace Serialization {
 
 void saveGameForSlot(RLMachine& machine, int slot) {
   fs::path path = buildSaveGameFilename(machine, slot);
-  fs::ofstream file(path, std::ios::binary);
-  checkInFileOpened(file, path);
+  fs::path tmp_path = fs::path(path.string() + ".tmp");
+  std::remove(tmp_path.string().c_str());
+  fs::ofstream file(tmp_path, std::ios::binary | std::ios::trunc);
+  checkInFileOpened(file, tmp_path);
 
   saveGameTo(file, machine);
+  file.flush();
+  file.close();
+
+  if (std::rename(tmp_path.string().c_str(), path.string().c_str()) != 0) {
+    throw rlvm::Exception(
+        str(format(_("Could not rename save game file %1%")) % tmp_path));
+  }
 }
 
 void saveGameTo(std::ostream& oss, RLMachine& machine) {

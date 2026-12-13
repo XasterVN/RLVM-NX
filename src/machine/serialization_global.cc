@@ -72,12 +72,20 @@ fs::path buildGlobalMemoryFilename(RLMachine& machine) {
 
 void saveGlobalMemory(RLMachine& machine) {
   fs::path home = buildGlobalMemoryFilename(machine);
-  fs::ofstream file(home, std::ios::binary);
+  fs::path tmp_home = fs::path(home.string() + ".tmp");
+  std::remove(tmp_home.string().c_str());
+  fs::ofstream file(tmp_home, std::ios::binary | std::ios::trunc);
   if (!file) {
     throw rlvm::Exception(_("Could not open global memory file."));
   }
 
   saveGlobalMemoryTo(file, machine);
+  file.flush();
+  file.close();
+
+  if (std::rename(tmp_home.string().c_str(), home.string().c_str()) != 0) {
+    throw rlvm::Exception(_("Could not rename global memory file."));
+  }
 }
 
 void saveGlobalMemoryTo(std::ostream& oss, RLMachine& machine) {
@@ -120,7 +128,7 @@ void loadGlobalMemory(RLMachine& machine) {
 
       if (fs::exists(dest_save_dir))
         fs::remove_all(dest_save_dir);
-      fs::rename(save_dir, dest_save_dir);
+      // fs::rename(save_dir, dest_save_dir);
 
       std::cerr << "WARNING: Unable to read saved global memory file. Moving "
                 << save_dir << " to " << dest_save_dir << std::endl;

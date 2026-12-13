@@ -237,7 +237,7 @@ namespace gcn
 
         glTexImage2D(GL_TEXTURE_2D,
                      0,
-                     4,
+                     GL_RGBA,
                      mTextureWidth,
                      mTextureHeight,
                      0,
@@ -282,7 +282,7 @@ namespace gcn
                   break;
             }
 
-            throw GCN_EXCEPTION(std::string("Unable to convert to OpenGL display format, glGetError said: ") + errmsg);
+            // throw GCN_EXCEPTION(std::string("Unable to convert to OpenGL display format, glGetError said: ") + errmsg);
         }
     }
 }

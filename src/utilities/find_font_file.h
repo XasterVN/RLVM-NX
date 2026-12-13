@@ -41,5 +41,6 @@ class System;
 // Hack. Tries to find a font. Once I go in and allow the selection of
 // arbitrary fonts, this method and the other FindFontFile need to go away.
 boost::filesystem::path FindFontFile(System& system);
+boost::filesystem::path FindFontFileFinal(Gameexe& gexe, const std::string& fileName);
 
 #endif  // SRC_UTILITIES_FIND_FONT_FILE_H_

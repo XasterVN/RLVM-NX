@@ -30,7 +30,7 @@
 
 #include <boost/filesystem/operations.hpp>
 
-#include <SDL/SDL_mixer.h>
+#include <SDL_mixer.h>
 
 #include <map>
 #include <memory>
@@ -73,7 +73,7 @@ class SDLSoundChunk : public std::enable_shared_from_this<SDLSoundChunk> {
  private:
   // Used in the path constructor to actually create the Mix_Chunk, which
   // requires a hack for NWA support.
-  Mix_Chunk* LoadSample(const boost::filesystem::path& path);
+  Mix_Chunk* LoadSample(const boost::filesystem::path& path, void** abuf);
 
   // Static table which deliberately creates cycles. When a chunk
   // starts playing, it's associated with its channel ID in this table
@@ -89,6 +89,9 @@ class SDLSoundChunk : public std::enable_shared_from_this<SDLSoundChunk> {
   // If this object was created from a memory chunk instead of a file, we have
   // to own the data that we pass to Mix_LoadWAV_RW(SDL_RWFromMem(...)).
   std::unique_ptr<char[]> data_;
+
+  // Raw buffer for OGG files (must be SDL_free'd)
+  void* abuf_;
 };
 
 // -----------------------------------------------------------------------

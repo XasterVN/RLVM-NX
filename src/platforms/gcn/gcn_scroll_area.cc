@@ -158,7 +158,7 @@ void GCNScrollArea::drawButton(gcn::Graphics* graphics, BUTTON_DIR dir) {
       break;
   }
 
-  graphics->drawImage(buttonImages_[dir][state].get(), dim.x, dim.y);
+  graphics->setColor(state ? gcn::Color(130, 145, 170) : gcn::Color(95, 115, 145)); graphics->fillRectangle(dim);
 }
 
 // -----------------------------------------------------------------------
@@ -189,7 +189,7 @@ void GCNScrollArea::drawRightButton(gcn::Graphics* graphics) {
 
 void GCNScrollArea::drawVBar(gcn::Graphics* graphics) {
   gcn::Rectangle dim = getVerticalBarDimension();
-  graphics->setColor(gcn::Color(0, 0, 0, 32));
+  graphics->setColor(gcn::Color(165, 175, 190, 220));
   graphics->fillRectangle(dim);
   graphics->setColor(gcn::Color(255, 255, 255));
 }
@@ -198,7 +198,7 @@ void GCNScrollArea::drawVBar(gcn::Graphics* graphics) {
 
 void GCNScrollArea::drawHBar(gcn::Graphics* graphics) {
   gcn::Rectangle dim = getHorizontalBarDimension();
-  graphics->setColor(gcn::Color(0, 0, 0, 32));
+  graphics->setColor(gcn::Color(165, 175, 190, 220));
   graphics->fillRectangle(dim);
   graphics->setColor(gcn::Color(255, 255, 255));
 }
@@ -208,8 +208,7 @@ void GCNScrollArea::drawHBar(gcn::Graphics* graphics) {
 void GCNScrollArea::drawVMarker(gcn::Graphics* graphics) {
   gcn::Rectangle dim = getVerticalMarkerDimension();
 
-  static_cast<GCNGraphics*>(graphics)
-      ->drawImageRect(dim.x, dim.y, dim.width, dim.height, s_vMarker);
+  graphics->setColor(gcn::Color(25, 95, 225)); graphics->fillRectangle(dim); graphics->setColor(gcn::Color(10, 40, 110)); graphics->drawRectangle(dim);
 }
 
 // -----------------------------------------------------------------------
@@ -217,8 +216,7 @@ void GCNScrollArea::drawVMarker(gcn::Graphics* graphics) {
 void GCNScrollArea::drawHMarker(gcn::Graphics* graphics) {
   gcn::Rectangle dim = getHorizontalMarkerDimension();
 
-  static_cast<GCNGraphics*>(graphics)
-      ->drawImageRect(dim.x, dim.y, dim.width, dim.height, s_vMarker);
+  graphics->setColor(gcn::Color(25, 95, 225)); graphics->fillRectangle(dim); graphics->setColor(gcn::Color(10, 40, 110)); graphics->drawRectangle(dim);
 }
 
 void GCNScrollArea::Observe(NotificationType type,

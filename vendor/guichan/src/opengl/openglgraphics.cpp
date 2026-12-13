@@ -128,7 +128,7 @@ namespace gcn
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_TEXTURE_2D);
 
-        glEnable(GL_SCISSOR_TEST);
+        glDisable(GL_SCISSOR_TEST);
         glPointSize(1.0);
         glLineWidth(1.0);
 
@@ -229,8 +229,7 @@ namespace gcn
             glEnable(GL_BLEND);
         }
 
-        // Draw a textured quad -- the image
-        glBegin(GL_QUADS);
+        glColor4ub(255, 255, 255, 255); glBegin(GL_QUADS);
         glTexCoord2f(texX1, texY1);
         glVertex3i(dstX, dstY, 0);
 
@@ -331,7 +330,7 @@ namespace gcn
 
         const ClipRectangle& top = mClipStack.top();
 
-        glBegin(GL_QUADS);
+        glBindTexture(GL_TEXTURE_2D, 0); glColor4ub(mColor.r, mColor.g, mColor.b, (mColor.a > 170) ? 170 : mColor.a); glBegin(GL_QUADS);
         glVertex2i(rectangle.x + top.xOffset,
                    rectangle.y + top.yOffset);
         glVertex2i(rectangle.x + rectangle.width + top.xOffset,

@@ -1,3 +1,4 @@
+#include <switch.h>
 // -*- Mode: C++; tab-width:2; indent-tabs-mode: nil; c-basic-offset: 2 -*-
 // vi:tw=80:et:ts=2:sts=2
 //
@@ -27,7 +28,7 @@
 
 #include "systems/sdl/sdl_event_system.h"
 
-#include <SDL/SDL.h>
+#include <SDL.h>
 
 #include <functional>
 
@@ -52,7 +53,9 @@ SDLEventSystem::SDLEventSystem(SDLSystem& sys, Gameexe& gexe)
       system_(sys),
       raw_handler_(NULL) {}
 
+extern void PollSwitchInput(SDLEventSystem*, RLMachine&, Point&, int&, int&, bool&);
 void SDLEventSystem::ExecuteEventSystem(RLMachine& machine) {
+  PollSwitchInput(this, machine, mouse_pos_, button1_state_, button2_state_, ctrl_pressed_);
   SDL_Event event;
   while (SDL_PollEvent(&event)) {
     switch (event.type) {
@@ -153,7 +156,7 @@ void SDLEventSystem::InjectMouseUp(RLMachine& machine) {
 
   DispatchEvent(
       machine,
-      bind(&EventListener::MouseButtonStateChanged, _1, MOUSE_LEFT, 1));
+      bind(&EventListener::MouseButtonStateChanged, _1, MOUSE_LEFT, 0));
 }
 
 void SDLEventSystem::PreventCursorPosSpinning() {
@@ -282,18 +285,4 @@ void SDLEventSystem::HandleMouseButtonEvent(RLMachine& machine,
   }
 }
 
-void SDLEventSystem::HandleActiveEvent(RLMachine& machine, SDL_Event& event) {
-  if (event.active.state & SDL_APPINPUTFOCUS) {
-    // Assume the mouse is inside the window. Actually checking the mouse
-    // state doesn't work in the case where we mouse click on another window
-    // that's partially covered by rlvm's window and then alt-tab back.
-    mouse_inside_window_ = true;
-
-    machine.system().graphics().MarkScreenAsDirty(GUT_MOUSE_MOTION);
-  } else if (event.active.state & SDL_APPMOUSEFOCUS) {
-    mouse_inside_window_ = event.active.gain == 1;
-
-    // Force a mouse refresh:
-    machine.system().graphics().MarkScreenAsDirty(GUT_MOUSE_MOTION);
-  }
-}
+void SDLEventSystem::HandleActiveEvent(RLMachine& machine, SDL_Event& event) { mouse_inside_window_ = true; }

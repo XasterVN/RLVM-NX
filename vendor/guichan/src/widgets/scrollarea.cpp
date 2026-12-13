@@ -293,6 +293,7 @@ namespace gcn
     void ScrollArea::mousePressed(MouseEvent& mouseEvent)
     {
         int x = mouseEvent.getX();
+    if (!getContent()) return;
         int y = mouseEvent.getY();
 
         if (getUpButtonDimension().isPointInRect(x, y))
@@ -420,18 +421,18 @@ namespace gcn
 
         if (mVBarVisible)
         {
-            drawUpButton(graphics);
-            drawDownButton(graphics);
+            // drawUpButton(graphics);
+            // drawDownButton(graphics);
             drawVBar(graphics);
             drawVMarker(graphics);
         }
 
         if (mHBarVisible)
         {
-            drawLeftButton(graphics);
-            drawRightButton(graphics);
-            drawHBar(graphics);
-            drawHMarker(graphics);
+            // drawLeftButton(graphics);
+            // drawRightButton(graphics);
+            // drawHBar(graphics);
+            // drawHMarker(graphics);
         }
 
         if (mHBarVisible && mVBarVisible)

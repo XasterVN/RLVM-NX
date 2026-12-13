@@ -52,6 +52,7 @@ int g_isBigEndian = IsBigEndian();
 #endif /* HAVE_MMAP */
 
 #include <ctype.h>
+#include <cstring>
 #include <fcntl.h>
 #ifdef WIN32
 # include <io.h>
@@ -413,7 +414,9 @@ public:
       }
       else
       {
-		*(int*)ldest = read_little_endian_int(lsrc); ldest[3]=0;
+		int val = read_little_endian_int(lsrc);
+		std::memcpy(ldest, &val, sizeof(int));
+		ldest[3]=0;
       }
 
       lsrc += 3; ldest += 4;
@@ -486,7 +489,9 @@ public:
       }
       else
       {
-		*(int*)ldest = *(int*)lsrc;
+		int val;
+		std::memcpy(&val, lsrc, sizeof(int));
+		std::memcpy(ldest, &val, sizeof(int));
       }
 
       lsrc += 3; ldest += 3;

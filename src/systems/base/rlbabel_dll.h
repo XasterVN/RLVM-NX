@@ -188,11 +188,12 @@ class RlBabelDLL : public RealLiveDLL {
 
   // Helper functions:
 
+  int GetCharWidth(uint32_t unicode_codepoint, bool as_xmod);
   int GetCharWidth(uint16_t full_char, bool as_xmod);
 
   bool LineBreakRequired();
 
-  uint16_t ConsumeNextCharacter(std::string::size_type& index);
+  uint32_t ConsumeNextCharacter(std::string::size_type& index);
 
   inline char& cur_pos(int offset = 0) {
     return cp932_text_buffer[text_index + offset];

@@ -38,7 +38,7 @@
 #include "endian.hpp"
 #include <stdexcept>
 
-#include <SDL/SDL_mixer.h>
+#include <SDL_mixer.h>
 
 #define		BUFFERSIZE   		1024
 #define		PCM_WAVE_FORMAT   	1
@@ -415,10 +415,11 @@ static int conv_wave_rate(short* in_buf, int length, int in_rate, int out_rate, 
 	if (input_rate == output_rate) return length;
 	if (length <= 0) return 0;
 	/* 一般の周波数変換：線型補完 */
-	int& first_flag = *(int*)(tmpbuf);
-	int& prev_time = *(int*)(tmpbuf+4);
-	int& prev_sample1 = *(int*)(tmpbuf+8);
-	int& prev_sample2 = *(int*)(tmpbuf+12);
+	int first_flag, prev_time, prev_sample1, prev_sample2;
+	memcpy(&first_flag, tmpbuf, sizeof(int));
+	memcpy(&prev_time, tmpbuf + 4, sizeof(int));
+	memcpy(&prev_sample1, tmpbuf + 8, sizeof(int));
+	memcpy(&prev_sample2, tmpbuf + 12, sizeof(int));
 	out = (short*)(tmpbuf+16);
 	/* 初めてならデータを初期化 */
 	if (first_flag == 0) {
@@ -427,6 +428,10 @@ static int conv_wave_rate(short* in_buf, int length, int in_rate, int out_rate, 
 		prev_sample1 = short(read_little_endian_short((char*)(in_buf++)));
 		prev_sample2 = short(read_little_endian_short((char*)(in_buf++)));
 		length--;
+		memcpy(tmpbuf, &first_flag, sizeof(int));
+		memcpy(tmpbuf + 4, &prev_time, sizeof(int));
+		memcpy(tmpbuf + 8, &prev_sample1, sizeof(int));
+		memcpy(tmpbuf + 12, &prev_sample2, sizeof(int));
 	}
 	/* 今回作成するデータ量を得る */
 	dtime = prev_time + length * output_rate_d;

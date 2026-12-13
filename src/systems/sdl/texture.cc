@@ -27,8 +27,8 @@
 
 #include "GL/glew.h"
 
-#include <SDL/SDL.h>
-#include <SDL/SDL_opengl.h>
+#include <SDL.h>
+#include <SDL_opengl.h>
 
 #include <algorithm>
 #include <cmath>
@@ -49,6 +49,10 @@
 #include "systems/sdl/sdl_utils.h"
 #include "systems/sdl/shaders.h"
 #include "systems/sdl/texture.h"
+
+#ifdef __SWITCH__
+extern "C" bool appletMainLoop(void);
+#endif
 
 unsigned int Texture::s_screen_width = 0;
 unsigned int Texture::s_screen_height = 0;
@@ -89,8 +93,17 @@ Texture::Texture(SDL_Surface* surface,
   glGenTextures(1, &texture_id_);
   glBindTexture(GL_TEXTURE_2D, texture_id_);
   DebugShowGLErrors();
+#ifdef __SWITCH__
+  // OpenGL ES 2 textures must be power-of-two sized to use REPEAT (and any
+  // mipmaps); an NPOT texture with REPEAT is incomplete and samples black.
+  // RealLive surfaces are split into tiles by segmentPicture, so clamping
+  // to the edge is safe: UVs never exceed the tile's logical bounds.
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+#else
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_R, GL_REPEAT);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+#endif
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
@@ -132,6 +145,11 @@ Texture::Texture(SDL_Surface* surface,
       int row_start = surface->format->BytesPerPixel * x;
       int subrow_size = surface->format->BytesPerPixel * w;
       for (int current_row = 0; current_row < h; ++current_row) {
+#ifdef __SWITCH__
+        if ((current_row & 0x3F) == 0) {
+          appletMainLoop();
+        }
+#endif
         memcpy(cur_dst_ptr, cur_src_ptr + row_start, subrow_size);
         cur_dst_ptr += subrow_size;
         cur_src_ptr += surface->pitch;
@@ -174,9 +192,13 @@ Texture::Texture(render_to_texture, int width, int height)
   glBindTexture(GL_TEXTURE_2D, texture_id_);
   DebugShowGLErrors();
   //  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
-  //  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_R, GL_REPEAT);
+  //  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+#ifdef __SWITCH__
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+#endif
 
   texture_width_ = SafeSize(logical_width_);
   texture_height_ = SafeSize(logical_height_);
@@ -262,6 +284,11 @@ void Texture::reupload(SDL_Surface* surface,
       int row_start = surface->format->BytesPerPixel * x;
       int subrow_size = surface->format->BytesPerPixel * w;
       for (int current_row = 0; current_row < h; ++current_row) {
+#ifdef __SWITCH__
+        if ((current_row & 0x3F) == 0) {
+          appletMainLoop();
+        }
+#endif
         memcpy(cur_dst_ptr, cur_src_ptr + row_start, subrow_size);
         cur_dst_ptr += subrow_size;
         cur_src_ptr += surface->pitch;
@@ -381,83 +408,28 @@ void Texture::render_to_screen_as_colour_mask_subtractive_glsl(
     thisy2 = float(logical_height_ - y2) / texture_height_;
   }
 
-  // If we haven't already, allocate video memory for the back
-  // texture.
-  //
-  // NOTE: Does this code deal with changing the dimensions of the
-  // text box? Does it matter?
-  if (back_texture_id_ == 0) {
-    glGenTextures(1, &back_texture_id_);
-    glBindTexture(GL_TEXTURE_2D, back_texture_id_);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-
-    // Generate this texture
-    glTexImage2D(GL_TEXTURE_2D,
-                 0,
-                 GL_RGBA,
-                 texture_width_,
-                 texture_height_,
-                 0,
-                 GL_RGB,
-                 GL_UNSIGNED_BYTE,
-                 NULL);
-    DebugShowGLErrors();
-  }
-
-  // Copy the current value of the region where we're going to render
-  // to a texture for input to the shader
-  glBindTexture(GL_TEXTURE_2D, back_texture_id_);
-  int ystart = int(s_screen_height - fdy1 - (fdy2 - fdy1));
-  int idx1 = int(fdx1);
-  glCopyTexSubImage2D(
-      GL_TEXTURE_2D, 0, 0, 0, idx1, ystart, texture_width_, texture_height_);
-  DebugShowGLErrors();
-
-  glUseProgramObjectARB(Shaders::getColorMaskProgram());
-
-  // Put the back_texture in texture slot zero and set this to be the
-  // texture "current_values" in the above shader program.
-  glActiveTextureARB(GL_TEXTURE0_ARB);
-  glEnable(GL_TEXTURE_2D);
-  glBindTexture(GL_TEXTURE_2D, back_texture_id_);
-  glUniform1iARB(Shaders::getColorMaskUniformCurrentValues(), 0);
-
-  // Put the mask in texture slot one and set this to be the
-  // texture "mask" in the above shader program.
-  glActiveTextureARB(GL_TEXTURE1_ARB);
-  glEnable(GL_TEXTURE_2D);
+  // The backing/image texture bounds the dst rect, but the fill must not
+  // spill past the decorative frame opening. Sample the backing's alpha
+  // mask (is_mask surfaces) so the fill follows the frame shape instead of
+  // a flat rectangle; for opaque procedural backings (type4 waku) the
+  // dst rect already spans exactly the framed content area.
   glBindTexture(GL_TEXTURE_2D, texture_id_);
-  glUniform1iARB(Shaders::getColorMaskUniformMask(), 1);
-
-  glDisable(GL_BLEND);
-
-  glBegin(GL_QUADS);
-  {
-    glColorRGBA(rgba);
-    glMultiTexCoord2fARB(GL_TEXTURE0_ARB, thisx1, thisy2);
-    glMultiTexCoord2fARB(GL_TEXTURE1_ARB, thisx1, thisy1);
-    glVertex2i(fdx1, fdy1);
-    glMultiTexCoord2fARB(GL_TEXTURE0_ARB, thisx2, thisy2);
-    glMultiTexCoord2fARB(GL_TEXTURE1_ARB, thisx2, thisy1);
-    glVertex2i(fdx2, fdy1);
-    glMultiTexCoord2fARB(GL_TEXTURE0_ARB, thisx2, thisy1);
-    glMultiTexCoord2fARB(GL_TEXTURE1_ARB, thisx2, thisy2);
-    glVertex2i(fdx2, fdy2);
-    glMultiTexCoord2fARB(GL_TEXTURE0_ARB, thisx1, thisy1);
-    glMultiTexCoord2fARB(GL_TEXTURE1_ARB, thisx1, thisy2);
-    glVertex2i(fdx1, fdy2);
-  }
-  glEnd();
-
-  glActiveTextureARB(GL_TEXTURE1_ARB);
-  glDisable(GL_TEXTURE_2D);
-  glActiveTextureARB(GL_TEXTURE0_ARB);
-
-  glUseProgramObjectARB(0);
   glEnable(GL_BLEND);
+  glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+  RGBAColour fill = rgba;
+  if (fill.r() < 64 && fill.g() < 64 && fill.b() < 96) {
+    fill.set_red(std::max(fill.r(), 14));
+    fill.set_green(std::max(fill.g(), 24));
+    fill.set_blue(std::max(fill.b(), 52));
+  }
+  glBegin(GL_QUADS);
+  glColorRGBA(fill);
+  glTexCoord2f(thisx1, thisy1); glVertex2f(fdx1, fdy1);
+  glTexCoord2f(thisx2, thisy1); glVertex2f(fdx2, fdy1);
+  glTexCoord2f(thisx2, thisy2); glVertex2f(fdx2, fdy2);
+  glTexCoord2f(thisx1, thisy2); glVertex2f(fdx1, fdy2);
+  glEnd();
   glBlendFunc(GL_ONE, GL_ZERO);
-}
 
 // -----------------------------------------------------------------------
 
@@ -467,6 +439,7 @@ void Texture::render_to_screen_as_colour_mask_subtractive_glsl(
 //
 // This will probably only occur with mesa software and people with
 // graphics cards > 5 years old.
+}
 void Texture::render_to_screen_as_colour_mask_subtractive_fallback(
     const Rect& src,
     const Rect& dst,
@@ -710,7 +683,9 @@ void Texture::RenderToScreenAsObject(const GraphicsObject& go,
     }
 
     glBlendEquation(GL_FUNC_ADD);
-    glBlendFunc(GL_ONE, GL_ZERO);
+    // Restore normal alpha blending: the next draw must not inherit the
+    // additive/subtractive func set above for composite 1/2.
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
   }
   glPopMatrix();
 
@@ -753,17 +728,26 @@ bool Texture::filterCoords(int& x1,
     int w = min(x1 + w1, x_offset_ + logical_width_) - max(x1, x_offset_);
     int h = min(y1 + h1, y_offset_ + logical_height_) - max(y1, y_offset_);
 
-    // Adjust the destination coordinates
+    // Adjust the destination coordinates. dx_width/dy_height are the
+    // destination equivalents of the source ranges w1/h1 (not the tile
+    // widths): when the source rect is clipped left/top at the tile
+    // boundary (e.g. a negative source origin from a scrolling HIK
+    // layer), both dx1 and dx2 must shift by the *same* fraction of the
+    // full destination size. Using the tile width below left dx2 pinned to
+    // the original dx1, collapsing the quad to zero width at the shifted
+    // origin and leaving a black band on the left of the screen.
     int dx_width = dx2 - dx1;
     int dy_height = dy2 - dy1;
+    int orig_dx1 = dx1;
+    int orig_dy1 = dy1;
     float dx1Off = (virX - x1) / float(w1);
-    dx1 = our_round(dx1 + (dx_width * dx1Off));
-    float dx2Off = w / float(w1);
-    dx2 = our_round(dx1 + (dx_width * dx2Off));
+    dx1 = our_round(orig_dx1 + (dx_width * dx1Off));
+    float dx2Off = (virX - x1 + w) / float(w1);
+    dx2 = our_round(orig_dx1 + (dx_width * dx2Off));
     float dy1Off = (virY - y1) / float(h1);
-    dy1 = our_round(dy1 + (dy_height * dy1Off));
-    float dy2Off = h / float(h1);
-    dy2 = our_round(dy1 + (dy_height * dy2Off));
+    dy1 = our_round(orig_dy1 + (dy_height * dy1Off));
+    float dy2Off = (virY - y1 + h) / float(h1);
+    dy2 = our_round(orig_dy1 + (dy_height * dy2Off));
 
     // Output the source intersection in real (instead of
     // virtual) coordinates

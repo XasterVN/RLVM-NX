@@ -27,8 +27,12 @@
 
 #include "systems/sdl/sdl_text_system.h"
 
-#include <SDL/SDL_ttf.h>
+#include <SDL_ttf.h>
+#include <utf8.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -47,6 +51,46 @@
 #include "utilities/find_font_file.h"
 #include "libreallive/gameexe.h"
 
+namespace {
+int EnvIntClamped(const char* name, int def, int lo, int hi) {
+  const char* v = std::getenv(name);
+  if (!v || !v[0]) return def;
+  char* end = nullptr;
+  long parsed = std::strtol(v, &end, 10);
+  if (end == v) return def;
+  if (parsed < lo) return lo;
+  if (parsed > hi) return hi;
+  return static_cast<int>(parsed);
+}
+int SnapFontPct(int v, int lo) {
+  v = std::max(lo, std::min(lo + 30, v));
+  int snapped = lo + ((v - lo + 2) / 5) * 5;
+  return std::min(snapped, lo + 30);
+}
+int ScaledFontSize(int size, float mult) {
+  return std::max(8, static_cast<int>(std::lround(size * mult)));
+}
+int ScaledGlyphWidth(int w, float mult) {
+  return std::max(1, static_cast<int>(std::lround(w * mult)));
+}
+std::shared_ptr<SDL_Surface> ScaleSurfaceWidth(
+    const std::shared_ptr<SDL_Surface>& src, float mult) {
+  if (!src || src->w <= 0 || src->h <= 0) return src;
+  int new_w = std::max(1, static_cast<int>(std::lround(src->w * mult)));
+  if (new_w == src->w) return src;
+  std::shared_ptr<SDL_Surface> dst(
+      SDL_CreateRGBSurface(0, new_w, src->h, src->format->BitsPerPixel,
+                           src->format->Rmask, src->format->Gmask,
+                           src->format->Bmask, src->format->Amask),
+      SDL_FreeSurface);
+  if (!dst) return src;
+  SDL_Rect src_rect = {0, 0, src->w, src->h};
+  SDL_Rect dst_rect = {0, 0, dst->w, dst->h};
+  if (SDL_BlitScaled(src.get(), &src_rect, dst.get(), &dst_rect) != 0) return src;
+  return dst;
+}
+}  // namespace
+
 SDLTextSystem::SDLTextSystem(SDLSystem& system, Gameexe& gameexe)
     : TextSystem(system, gameexe), sdl_system_(system) {
   if (TTF_Init() == -1) {
@@ -54,6 +98,12 @@ SDLTextSystem::SDLTextSystem(SDLSystem& system, Gameexe& gameexe)
     oss << "Error initializing SDL_ttf: " << TTF_GetError();
     throw SystemError(oss.str());
   }
+  font_bold_ = EnvIntClamped("RLVM_FONT_BOLD", 0, 0, 1) != 0;
+  font_scale_percent_ = SnapFontPct(EnvIntClamped("RLVM_FONT_SCALE", 100, 85, 115), 85);
+  int width_pct = SnapFontPct(EnvIntClamped("RLVM_FONT_WIDTH", 100, 80, 110), 80);
+  font_scale_mult_ = font_scale_percent_ / 100.0f;
+  font_width_mult_ = width_pct / 100.0f;
+  font_letter_spacing_ = EnvIntClamped("RLVM_FONT_SPACING", 0, -3, 2);
 }
 
 SDLTextSystem::~SDLTextSystem() {
@@ -84,16 +134,29 @@ Size SDLTextSystem::RenderGlyphOnto(
   SDLSurface* sdl_surface = static_cast<SDLSurface*>(destination.get());
 
   std::shared_ptr<TTF_Font> font = GetFontOfSize(font_size);
-
-  if (italic) {
-    TTF_SetFontStyle(font.get(), TTF_STYLE_ITALIC);
-  }
+  uint16_t codepoint = 0;
+  try {
+    std::string::const_iterator it = current.begin();
+    if (it != current.end()) {
+      codepoint = utf8::next(it, current.end());
+    }
+  } catch (...) {}
 
   SDL_Color sdl_colour;
   RGBColourToSDLColor(font_colour, &sdl_colour);
   std::shared_ptr<SDL_Surface> character(
-      TTF_RenderUTF8_Blended(font.get(), current.c_str(), sdl_colour),
+      TTF_RenderUTF8_Blended(font.get(), current.c_str(), SDL_Color{255, 255, 255, 255}),
       SDL_FreeSurface);
+
+  if (character == NULL && codepoint != 0) {
+    font = GetFallbackFontOfSize(font_size);
+    if (italic) {
+      TTF_SetFontStyle(font.get(), (font_bold_ ? TTF_STYLE_BOLD : TTF_STYLE_NORMAL) | TTF_STYLE_ITALIC);
+    }
+    character.reset(
+        TTF_RenderUTF8_Blended(font.get(), current.c_str(), SDL_Color{255, 255, 255, 255}),
+        SDL_FreeSurface);
+  }
 
   if (character == NULL) {
     // Bug during Kyou's path. The string is printed "". Regression in parser?
@@ -114,7 +177,12 @@ Size SDLTextSystem::RenderGlyphOnto(
   }
 
   if (italic) {
-    TTF_SetFontStyle(font.get(), TTF_STYLE_NORMAL);
+    TTF_SetFontStyle(font.get(), font_bold_ ? TTF_STYLE_BOLD : TTF_STYLE_NORMAL);
+  }
+
+  if (font_width_mult_ != 1.0f) {
+    character = ScaleSurfaceWidth(character, font_width_mult_);
+    if (shadow) shadow = ScaleSurfaceWidth(shadow, font_width_mult_);
   }
 
   Point insertion(insertion_point_x, insertion_point_y);
@@ -133,25 +201,74 @@ Size SDLTextSystem::RenderGlyphOnto(
   return size;
 }
 
-int SDLTextSystem::GetCharWidth(int size, uint16_t codepoint) {
+int SDLTextSystem::GetCharWidth(int size, uint32_t codepoint) {
   std::shared_ptr<TTF_Font> font = GetFontOfSize(size);
-  int minx, maxx, miny, maxy, advance;
-  TTF_GlyphMetrics(font.get(), codepoint, &minx, &maxx, &miny, &maxy, &advance);
-  return advance;
+  // Injective struct key (font, size, full codepoint): no XOR packing, so
+  // distinct triples can never collide, and codepoints > 0xFFFF are kept.
+  WidthCacheKey cache_key(font.get(), size, codepoint);
+  std::unordered_map<WidthCacheKey, int, WidthCacheKeyHash>::const_iterator
+      cached = width_cache_.find(cache_key);
+  if (cached != width_cache_.end()) {
+    return cached->second;
+  }
+
+  int result = 0;
+  bool metrics_ok = true;
+  {
+    int minx = 0, maxx = 0, miny = 0, maxy = 0, advance = 0;
+    if (codepoint == 0 || TTF_GlyphMetrics(font.get(), codepoint, &minx, &maxx, &miny, &maxy, &advance) != 0 || advance == 0) {
+      font = GetFallbackFontOfSize(size);
+      if (TTF_GlyphMetrics(font.get(), codepoint, &minx, &maxx, &miny, &maxy, &advance) != 0) {
+        metrics_ok = false;
+      }
+    }
+
+    std::string font_filename = FindFontFile(system()).filename().string();
+    bool is_custom = (font_filename != "msgothic.ttc" && font_filename != "font.ttf");
+
+    if (is_custom) {
+      if (codepoint == 0x0020) {
+        result = std::max(5, size / 4);
+      } else if (advance > 0 && advance < size * 0.9) {
+        result = std::max(1, advance - 1);
+      } else {
+        int box_width = maxx - minx;
+        if (box_width > 0) {
+          int width = std::max(maxx, box_width);
+          if (advance > 0 && width > advance) width = advance;
+          result = width;
+        } else {
+          result = advance;
+        }
+      }
+    } else {
+      result = advance;
+    }
+  }
+
+  if (font_width_mult_ != 1.0f && result > 0) {
+    result = ScaledGlyphWidth(result, font_width_mult_);
+  }
+
+  if (metrics_ok) {
+    width_cache_[cache_key] = result;
+  }
+  return result;
 }
 
 std::shared_ptr<TTF_Font> SDLTextSystem::GetFontOfSize(int size) {
   FontSizeMap::iterator it = map_.find(size);
   if (it == map_.end()) {
     std::string filename = FindFontFile(system()).native();
-    TTF_Font* f = TTF_OpenFont(filename.c_str(), size);
+    TTF_Font* f = TTF_OpenFont(filename.c_str(), ScaledFontSize(size, font_scale_mult_));
     if (f == NULL) {
       std::ostringstream oss;
       oss << "Error loading font: " << TTF_GetError();
       throw SystemError(oss.str());
     }
 
-    TTF_SetFontStyle(f, TTF_STYLE_NORMAL);
+    TTF_SetFontHinting(f, TTF_HINTING_LIGHT);
+    TTF_SetFontStyle(f, font_bold_ ? TTF_STYLE_BOLD : TTF_STYLE_NORMAL);
 
     // Build a smart_ptr to own this font, and set a deleter function.
     std::shared_ptr<TTF_Font> font(f, TTF_CloseFont);
@@ -167,6 +284,33 @@ std::shared_ptr<TTF_Font> SDLTextSystem::GetFontOfSize(int size) {
       // it does use monospaced characters.
       *is_monospace_ = GetCharWidth(size, 'i') == GetCharWidth(size, 'm');
     }
+    return font;
+  } else {
+    return it->second;
+  }
+}
+
+std::shared_ptr<TTF_Font> SDLTextSystem::GetFallbackFontOfSize(int size) {
+  if (fallback_missing_.count(size)) {
+    return GetFontOfSize(size);
+  }
+  FontSizeMap::iterator it = fallback_map_.find(size);
+  if (it == fallback_map_.end()) {
+    boost::filesystem::path default_font_path = "sdmc:/switch/rlvm/font.ttf";
+    if (!boost::filesystem::exists(default_font_path)) {
+      default_font_path = FindFontFileFinal(system().gameexe(), "msgothic.ttc");
+    }
+    TTF_Font* f = TTF_OpenFont(default_font_path.native().c_str(), ScaledFontSize(size, font_scale_mult_));
+    if (f == NULL) {
+      // Remember the failure for this size: without this, every missing
+      // glyph re-opens the fallback font file from disk.
+      fallback_missing_.insert(size);
+      return GetFontOfSize(size);
+    }
+    TTF_SetFontHinting(f, TTF_HINTING_LIGHT);
+    TTF_SetFontStyle(f, font_bold_ ? TTF_STYLE_BOLD : TTF_STYLE_NORMAL);
+    std::shared_ptr<TTF_Font> font(f, TTF_CloseFont);
+    fallback_map_[size] = font;
     return font;
   } else {
     return it->second;

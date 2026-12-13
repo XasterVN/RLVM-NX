@@ -27,8 +27,8 @@
 
 #include "systems/sdl/sdl_sound_system.h"
 
-#include <SDL/SDL.h>
-#include <SDL/SDL_mixer.h>
+#include <SDL.h>
+#include <SDL_mixer.h>
 #include <boost/algorithm/string/case_conv.hpp>
 #include <boost/algorithm/string/predicate.hpp>
 #include <sstream>
@@ -95,6 +95,7 @@ SDLSoundSystem::SDLSoundChunkPtr SDLSoundSystem::BuildKoeChunk(char* data,
 void SDLSoundSystem::WavPlayImpl(const std::string& wav_file,
                                  const int channel,
                                  bool loop) {
+  if (system().ShouldFastForward()) return;
   if (is_pcm_enabled()) {
     SDLSoundChunkPtr sample = GetSoundChunk(wav_file, wav_cache_);
     SetChannelVolumeImpl(channel);
@@ -117,10 +118,9 @@ std::shared_ptr<SDLMusic> SDLSoundSystem::LoadMusic(
 
   CDTable::const_iterator cd_it = cd_table().find(boost::to_lower_copy(bgm_name));
   if (cd_it != cd_table().end()) {
-    std::ostringstream oss;
-    oss << "CD music not supported yet. Could not play track \"" << bgm_name
-        << "\"";
-    throw std::runtime_error(oss.str());
+    SoundSystem::DSTrack dt; dt.name = bgm_name; dt.file = bgm_name; dt.from = 0; dt.to = -1; dt.loop = 0;
+    if (system().FindFile(dt.file, SOUND_FILETYPES).empty()) { char buf[32]; snprintf(buf, sizeof(buf), "bgm%02d", cd_it->second); dt.file = buf; }
+    return SDLMusic::CreateMusic(system(), dt);
   }
 
   std::ostringstream oss;
@@ -132,16 +132,24 @@ std::shared_ptr<SDLMusic> SDLSoundSystem::LoadMusic(
 // SDLSoundSystem
 // -----------------------------------------------------------------------
 SDLSoundSystem::SDLSoundSystem(System& system)
-    : SoundSystem(system), se_cache_(5), wav_cache_(5) {
+    : SoundSystem(system),
+#ifdef __SWITCH__
+      se_cache_(3),
+      wav_cache_(3)
+#else
+      se_cache_(5),
+      wav_cache_(5)
+#endif
+    {
   SDL_InitSubSystem(SDL_INIT_AUDIO);
 
   /* We're going to be requesting certain things from our audio
      device, so we set them up beforehand */
 
-  int audio_rate = s_real_live_sound_qualities[sound_quality()].rate;
-  Uint16 audio_format = s_real_live_sound_qualities[sound_quality()].format;
+  int audio_rate = 44100;
+  Uint16 audio_format = AUDIO_S16;
   int audio_channels = 2;
-  int audio_buffers = 4096;
+  int audio_buffers = 2048;
 
   /* This is where we open up our audio device.  Mix_OpenAudio takes
      as its parameters the audio format we'd /like/ to have. */
@@ -160,7 +168,7 @@ SDLSoundSystem::SDLSoundSystem(System& system)
     WAVFILE::channels = channels;
   }
 
-  Mix_AllocateChannels(NUM_TOTAL_CHANNELS);
+  Mix_AllocateChannels(NUM_TOTAL_CHANNELS + 1);
 
   Mix_ChannelFinished(&SDLSoundChunk::SoundChunkFinishedPlayback);
 
@@ -230,6 +238,7 @@ void SDLSoundSystem::WavPlay(const std::string& wav_file,
                              bool loop,
                              const int channel,
                              const int fadein_ms) {
+  if (system().ShouldFastForward()) return;
   CheckChannel(channel, "SDLSoundSystem::wav_play");
 
   if (is_pcm_enabled()) {
@@ -268,6 +277,7 @@ void SDLSoundSystem::WavFadeOut(const int channel, const int fadetime) {
 }
 
 void SDLSoundSystem::PlaySe(const int se_num) {
+  if (system().ShouldFastForward()) return;
   if (is_se_enabled()) {
     SeTable::const_iterator it = se_table().find(se_num);
     if (it == se_table().end()) {

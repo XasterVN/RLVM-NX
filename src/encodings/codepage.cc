@@ -98,7 +98,7 @@ Codepage& Cp::instance(int desired) {
         instance_.reset(new Cp936());
         break;
       case 2:
-        instance_.reset(new Cp1252());
+        instance_.reset(new Cp932());
         break;
       case 3:
         instance_.reset(new Cp949());

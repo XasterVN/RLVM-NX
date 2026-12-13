@@ -27,7 +27,7 @@
 
 #include "systems/sdl/sdl_system.h"
 
-#include <SDL/SDL.h>
+#include <SDL.h>
 
 #include <sstream>
 
@@ -80,7 +80,9 @@ SDLSystem::~SDLSystem() {
   event_system_.reset();
   text_system_.reset();
 
-  SDL_Quit();
+  if (SDL_WasInit(0) != 0) {
+    SDL_Quit();
+  }
 }
 
 // -----------------------------------------------------------------------

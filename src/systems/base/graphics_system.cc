@@ -71,6 +71,15 @@
 #include "utilities/exception.h"
 #include "utilities/lazy_array.h"
 
+#ifdef __SWITCH__
+#include <switch.h>
+namespace {
+bool GraphicsSystemAppletModeForCacheLimits() {
+  return appletGetAppletType() != AppletType_Application;
+}
+}  // namespace
+#endif
+
 using boost::iends_with;
 using std::cerr;
 using std::cout;
@@ -236,9 +245,15 @@ GraphicsSystem::GraphicsSystem(System& system, Gameexe& gameexe)
       show_cursor_from_bytecode_(true),
       cursor_(gameexe("MOUSE_CURSOR").ToInt(0)),
       system_(system),
+#ifdef __SWITCH__
+      preloaded_hik_scripts_(16),
+      preloaded_g00_(GraphicsSystemAppletModeForCacheLimits() ? 8 : 48),
+      image_cache_(GraphicsSystemAppletModeForCacheLimits() ? 2 : 6) {}
+#else
       preloaded_hik_scripts_(32),
       preloaded_g00_(256),
       image_cache_(10) {}
+#endif
 
 // -----------------------------------------------------------------------
 

@@ -44,6 +44,8 @@
 // Timing information must stay the same between individual
 // TextoutLongOperations. rlBabel compiled games will always display one
 // character per TextoutLongOperation.
+extern "C" bool g_instant_line;
+extern "C" bool g_is_textout_active = false;
 unsigned int TextoutLongOperation::time_at_last_pass_ = 0;
 int TextoutLongOperation::next_character_countdown_ = 0;
 
@@ -57,6 +59,7 @@ TextoutLongOperation::TextoutLongOperation(RLMachine& machine,
       current_codepoint_(0),
       current_position_(utf8_string_.begin()),
       no_wait_(false) {
+  g_is_textout_active = true;
   // Retrieve the first character (prime the loop in operator())
   string::iterator tmp = current_position_;
   if (tmp == utf8_string_.end()) {
@@ -73,7 +76,7 @@ TextoutLongOperation::TextoutLongOperation(RLMachine& machine,
     no_wait_ = true;
 }
 
-TextoutLongOperation::~TextoutLongOperation() {}
+TextoutLongOperation::~TextoutLongOperation() { g_is_textout_active = false; }
 
 bool TextoutLongOperation::MouseButtonStateChanged(MouseButton mouseButton,
                                                    bool pressed) {
@@ -198,7 +201,8 @@ bool TextoutLongOperation::operator()(RLMachine& machine) {
   if (!machine.system().text().system_visible())
     throw rlvm::Exception("Trying to Textout while TextSystem is hidden!");
 
-  if (no_wait_) {
+  if (no_wait_ || g_instant_line) {
+    g_is_textout_active = false;
     return DisplayAsMuchAsWeCanThenPause(machine);
   } else {
     int current_time = machine.system().event().GetTicks();

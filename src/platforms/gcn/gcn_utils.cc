@@ -1,3 +1,4 @@
+#include <vector>
 // -*- Mode: C++; tab-width:2; indent-tabs-mode: nil; c-basic-offset: 2 -*-
 // vi:tw=80:et:ts=2:sts=2
 //
@@ -26,8 +27,8 @@
 
 #include "platforms/gcn/gcn_utils.h"
 
-#include <SDL/SDL.h>
-#include <SDL/SDL_image.h>
+#include <SDL.h>
+#include <SDL_image.h>
 
 #include <guichan/opengl/openglimage.hpp>
 #include <guichan/exception.hpp>
@@ -102,21 +103,9 @@ static SDL_Surface* convertToStandardFormat(SDL_Surface* surface) {
 // -----------------------------------------------------------------------
 
 static gcn::Image* buildThemeGCNImageFrom(SDL_Surface* loadedSurface) {
-  if (loadedSurface == NULL) {
-    throw GCN_EXCEPTION(std::string("Unable to theme image"));
-  }
-
-  SDL_Surface* surface = convertToStandardFormat(loadedSurface);
-
-  if (surface == NULL) {
-    throw GCN_EXCEPTION(std::string("Not enough memory to load theme image"));
-  }
-
-  gcn::OpenGLImage* image = new gcn::OpenGLImage(
-      (unsigned int*)surface->pixels, surface->w, surface->h, true);
-  SDL_FreeSurface(surface);
-
-  return image;
+  if (loadedSurface) SDL_FreeSurface(loadedSurface);
+  std::vector<unsigned int> px(32 * 32, 0xF5E8ECF2);
+  return new gcn::OpenGLImage(px.data(), 32, 32, true);
 }
 
 // -----------------------------------------------------------------------

@@ -28,10 +28,13 @@
 #ifndef SRC_SYSTEMS_SDL_SDL_TEXT_SYSTEM_H_
 #define SRC_SYSTEMS_SDL_SDL_TEXT_SYSTEM_H_
 
-#include <SDL/SDL_ttf.h>
+#include <SDL_ttf.h>
 
 #include <map>
+#include <set>
 #include <string>
+#include <tuple>
+#include <unordered_map>
 
 #include "systems/base/text_system.h"
 
@@ -56,20 +59,48 @@ class SDLTextSystem : public TextSystem {
                                int insertion_point_x,
                                int insertion_point_y,
                                const std::shared_ptr<Surface>& destination) override;
-  virtual int GetCharWidth(int size, uint16_t codepoint) override;
+  virtual int GetCharWidth(int size, uint32_t codepoint) override;
   bool FontIsMonospaced() override;
+  int font_scale_percent() const override { return font_scale_percent_; }
+  int font_letter_spacing() const override { return font_letter_spacing_; }
 
   // Returns (and caches) a SDL_ttf font object for a font of |size|.
   std::shared_ptr<TTF_Font> GetFontOfSize(int size);
+  std::shared_ptr<TTF_Font> GetFallbackFontOfSize(int size);
 
  private:
   // Font storage.
   typedef std::map<int, std::shared_ptr<TTF_Font>> FontSizeMap;
   FontSizeMap map_;
+  FontSizeMap fallback_map_;
 
   SDLSystem& sdl_system_;
 
+  // Cache of computed glyph widths keyed by (font pointer, size, codepoint)
+  // as a tuple: a struct key, NOT a bitwise-combined integer, so distinct
+  // triples can never collide. Speeds up fast text skipping (ZR).
+  typedef std::tuple<TTF_Font*, int, uint32_t> WidthCacheKey;
+  struct WidthCacheKeyHash {
+    size_t operator()(const WidthCacheKey& key) const {
+      size_t h = std::hash<void*>()(std::get<0>(key));
+      h ^= std::hash<int>()(std::get<1>(key)) + 0x9e3779b9 + (h << 6) + (h >> 2);
+      h ^= std::hash<uint32_t>()(std::get<2>(key)) + 0x9e3779b9 + (h << 6) + (h >> 2);
+      return h;
+    }
+  };
+  std::unordered_map<WidthCacheKey, int, WidthCacheKeyHash> width_cache_;
+
+  // Font sizes whose fallback TTF_OpenFont already failed this session:
+  // don't re-hit the disk for every missing glyph.
+  std::set<int> fallback_missing_;
+
   std::unique_ptr<bool> is_monospace_;
+
+  bool font_bold_ = false;
+  int font_scale_percent_ = 100;
+  float font_scale_mult_ = 1.0f;
+  float font_width_mult_ = 1.0f;
+  int font_letter_spacing_ = 0;
 };
 
 #endif  // SRC_SYSTEMS_SDL_SDL_TEXT_SYSTEM_H_

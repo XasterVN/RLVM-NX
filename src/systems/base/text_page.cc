@@ -37,6 +37,7 @@
 #include "systems/base/text_window.h"
 #include "utf8cpp/utf8.h"
 #include "utilities/exception.h"
+#include "utilities/switch_trace.h"
 #include "utilities/string_utilities.h"
 
 using std::bind;
@@ -331,6 +332,9 @@ void TextPage::Replay(bool is_active_page) {
 // ------------------------------------------------- [ Public operations ]
 
 bool TextPage::Character(const string& current, const string& rest) {
+#if defined(SWITCH) || defined(__SWITCH__)
+  SwitchTrace("TEXT_PAGE Character win=" + std::to_string(window_num_) + " cur_hex=" + BytesToHex(current) + " rest_hex=" + BytesToHex(rest));
+#endif
   bool rendered = CharacterImpl(current, rest);
 
   if (rendered) {
@@ -344,10 +348,16 @@ bool TextPage::Character(const string& current, const string& rest) {
     number_of_chars_on_page_++;
   }
 
+#if defined(SWITCH) || defined(__SWITCH__)
+  SwitchTrace("TEXT_PAGE Character exit win=" + std::to_string(window_num_) + " rendered=" + (rendered ? "true" : "false"));
+#endif
   return rendered;
 }
 
 void TextPage::Name(const string& name, const string& next_char) {
+#if defined(SWITCH) || defined(__SWITCH__)
+  SwitchTrace("TEXT_PAGE Name win=" + std::to_string(window_num_) + " name_hex=" + BytesToHex(name));
+#endif
   AddAction(Command(TYPE_NAME, name, next_char));
   number_of_chars_on_page_++;
 }
@@ -357,6 +367,9 @@ void TextPage::KoeMarker(int id) {
 }
 
 void TextPage::HardBrake() {
+#if defined(SWITCH) || defined(__SWITCH__)
+  SwitchTrace("TEXT_PAGE HardBrake win=" + std::to_string(window_num_));
+#endif
   AddAction(Command(TYPE_HARD_BREAK));
 }
 

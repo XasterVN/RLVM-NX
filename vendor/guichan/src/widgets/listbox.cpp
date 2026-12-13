@@ -62,7 +62,7 @@ namespace gcn
           mListModel(NULL),
           mWrappingEnabled(false)
     {
-        setWidth(100);
+        setWidth(500);
         setFocusable(true);
 
         addMouseListener(this);
@@ -73,7 +73,7 @@ namespace gcn
         : mSelected(-1),
           mWrappingEnabled(false)
     {
-        setWidth(100);
+        setWidth(500);
         setListModel(listModel);
         setFocusable(true);
 
@@ -84,7 +84,7 @@ namespace gcn
     void ListBox::draw(Graphics* graphics)
     {
         graphics->setColor(getBackgroundColor());
-        graphics->fillRectangle(Rectangle(0, 0, getWidth(), getHeight()));
+        // no black bg
 
         if (mListModel == NULL)
         {
@@ -133,7 +133,7 @@ namespace gcn
         {
             if (i == mSelected)
             {
-                graphics->setColor(getSelectionColor());
+                graphics->setColor(Color(65, 140, 240, 170));
                 graphics->fillRectangle(Rectangle(0, y, getWidth(), rowHeight));
                 graphics->setColor(getForegroundColor());
             }
@@ -155,7 +155,7 @@ namespace gcn
 
     void ListBox::logic()
     {
-        adjustSize();
+        adjustSize(); if (getWidth() < 500) setWidth(500);
     }
 
     int ListBox::getSelected() const
@@ -296,7 +296,7 @@ namespace gcn
     {
         mSelected = -1;
         mListModel = listModel;
-        adjustSize();
+        adjustSize(); if (getWidth() < 500) setWidth(500);
     }
 
     ListModel* ListBox::getListModel()

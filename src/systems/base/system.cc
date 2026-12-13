@@ -335,9 +335,15 @@ boost::filesystem::path System::FindFile(
 
   // Hack to get around fileNames like "REALNAME?010", where we only
   // want REALNAME.
-  std::string lower_name =
+  std::string clean_name =
       string(file_name.begin(), find(file_name.begin(), file_name.end(), '?'));
+  std::replace(clean_name.begin(), clean_name.end(), '\\', '/');
+  std::string lower_name = fs::path(clean_name).filename().stem().string();
   to_lower(lower_name);
+  if (lower_name.empty()) {
+    lower_name = clean_name;
+    to_lower(lower_name);
+  }
 
   std::pair<FileSystemCache::const_iterator, FileSystemCache::const_iterator>
       ret = filesystem_cache_.equal_range(lower_name);
@@ -376,8 +382,8 @@ std::string System::Regname() {
 }
 
 boost::filesystem::path System::GameSaveDirectory() {
-  fs::path base_dir = GetHomeDirectory() / ".rlvm" / Regname();
-  fs::create_directories(base_dir);
+  fs::path base_dir = fs::path(std::string("sdmc:/switch/rlvm/saves/") + (getenv("RLVM_SAVE_ID") ? getenv("RLVM_SAVE_ID") : "game_data"));
+  try { fs::create_directories(base_dir); } catch (...) {}
 
   return base_dir;
 }
@@ -446,6 +452,31 @@ void System::CheckSyscomIndex(int index, const char* function) {
 }
 
 void System::BuildFileSystemCache() {
+  std::string cache_file = (GameSaveDirectory() / "filecache.idx").string();
+  if (FILE* cf = std::fopen(cache_file.c_str(), "r")) {
+    char line[1024];
+    while (std::fgets(line, sizeof(line), cf)) {
+      char* t1 = std::strchr(line, '\t'); if (!t1) continue; *t1 = 0;
+      char* t2 = std::strchr(t1 + 1, '\t'); if (!t2) continue; *t2 = 0;
+      std::string fp = t2 + 1; while (!fp.empty() && (fp.back() == '\n' || fp.back() == '\r')) fp.pop_back();
+      filesystem_cache_.emplace(std::string(line), std::make_pair(std::string(t1 + 1), fs::path(fp)));
+    }
+    std::fclose(cf);
+    if (!filesystem_cache_.empty()) {
+      // The idx may be stale (game files moved/updated under the same save
+      // id): sanity-check the first few cached paths. Trusting a stale idx
+      // makes every FindFile return a nonexistent path. Err on rebuild.
+      bool stale = false;
+      int checked = 0;
+      for (FileSystemCache::const_iterator it = filesystem_cache_.begin();
+           it != filesystem_cache_.end() && checked < 8; ++it, ++checked) {
+        boost::system::error_code ec;
+        if (!fs::exists(it->second.second, ec)) { stale = true; break; }
+      }
+      if (!stale) return;
+      filesystem_cache_.clear();
+    }
+  }
   // First retrieve all the directories defined in the #FOLDNAME section.
   std::vector<std::string> valid_directories;
   Gameexe& gexe = gameexe();
@@ -470,6 +501,10 @@ void System::BuildFileSystemCache() {
         AddDirectoryToCache(dir->path());
       }
     }
+  }
+  if (FILE* cf = std::fopen(cache_file.c_str(), "w")) {
+    for (const auto& kv : filesystem_cache_) std::fprintf(cf, "%s\t%s\t%s\n", kv.first.c_str(), kv.second.first.c_str(), kv.second.second.string().c_str());
+    std::fclose(cf);
   }
 }
 

@@ -1,3 +1,4 @@
+#include <cmath>
 // -*- Mode: C++; tab-width:2; indent-tabs-mode: nil; c-basic-offset: 2 -*-
 // vi:tw=80:et:ts=2:sts=2
 //
@@ -47,6 +48,7 @@
 #include "systems/base/text_waku.h"
 #include "utf8cpp/utf8.h"
 #include "utilities/exception.h"
+#include "utilities/switch_trace.h"
 #include "utilities/graphics.h"
 #include "utilities/string_utilities.h"
 
@@ -184,6 +186,9 @@ TextWindow::TextWindow(System& system, int window_num)
 TextWindow::~TextWindow() {}
 
 void TextWindow::Execute() {
+#if defined(SWITCH) || defined(__SWITCH__)
+  SwitchTrace("TEXT_WIN Execute win=" + std::to_string(window_num_));
+#endif
   if (is_visible() && !system_.graphics().is_interface_hidden()) {
     textbox_waku_->Execute();
   }
@@ -198,6 +203,9 @@ void TextWindow::SetTextboxPadding(const vector<int>& pos_data) {
 
 void TextWindow::SetName(const std::string& utf8name,
                          const std::string& next_char) {
+#if defined(SWITCH) || defined(__SWITCH__)
+  SwitchTrace("TEXT_WIN SetName win=" + std::to_string(window_num_) + " name_hex=" + BytesToHex(utf8name));
+#endif
   if (name_mod_ == 0) {
     std::string interpreted_name = text_system_.InterpretName(utf8name);
 
@@ -257,11 +265,28 @@ void TextWindow::SetWindowPosition(const vector<int>& pos_data) {
   y_distance_from_origin_ = pos_data.at(2);
 }
 
+int TextWindow::scaled_font_size_in_pixels() const {
+  int pct = text_system_.font_scale_percent();
+  int scaled = (font_size_in_pixels_ * pct + 50) / 100;
+  return scaled > font_size_in_pixels_ ? scaled : font_size_in_pixels_;
+}
+
+int TextWindow::line_height() const {
+  return scaled_font_size_in_pixels() + y_spacing_ + ruby_size_;
+}
+
 Size TextWindow::GetTextWindowSize() const {
+  int scaled_default = (default_font_size_in_pixels_ *
+                            text_system_.font_scale_percent() +
+                        50) /
+                       100;
+  int effective_default = scaled_default > default_font_size_in_pixels_
+                              ? scaled_default
+                              : default_font_size_in_pixels_;
   return Size(
       (x_window_size_in_chars_ * (default_font_size_in_pixels_ + x_spacing_)),
       (y_window_size_in_chars_ *
-       (default_font_size_in_pixels_ + y_spacing_ + ruby_size_)));
+       (effective_default + y_spacing_ + ruby_size_)));
 }
 
 Size TextWindow::GetTextSurfaceSize() const {
@@ -395,6 +420,7 @@ Point TextWindow::KeycursorPosition(const Size& cursor_size) const {
 }
 
 void TextWindow::FaceOpen(const std::string& filename, int index) {
+  if (index < 0 || index >= kNumFaceSlots) return;
   if (face_slot_[index]) {
     face_slot_[index]->face_surface =
         system_.graphics().GetSurfaceNamed(filename);
@@ -406,6 +432,7 @@ void TextWindow::FaceOpen(const std::string& filename, int index) {
 }
 
 void TextWindow::FaceClose(int index) {
+  if (index < 0 || index >= kNumFaceSlots) return;
   if (face_slot_[index]) {
     face_slot_[index]->face_surface.reset();
 
@@ -514,6 +541,9 @@ void TextWindow::RenderKoeReplayButtons(std::ostream* tree) {
 }
 
 void TextWindow::ClearWin() {
+#if defined(SWITCH) || defined(__SWITCH__)
+  SwitchTrace("TEXT_WIN ClearWin win=" + std::to_string(window_num_));
+#endif
   text_insertion_point_x_ = 0;
   text_insertion_point_y_ = ruby_text_size();
   text_wrapping_point_x_ = 0;
@@ -527,10 +557,17 @@ void TextWindow::ClearWin() {
 
 bool TextWindow::DisplayCharacter(const std::string& current,
                                   const std::string& rest) {
+#if defined(SWITCH) || defined(__SWITCH__)
+  SwitchTrace("TEXT_WIN DisplayCharacter enter win=" + std::to_string(window_num_) + " cur_hex=" + BytesToHex(current) + " rest_hex=" + BytesToHex(rest));
+#endif
   // If this text page is already full, save some time and reject
   // early.
-  if (IsFull())
+  if (IsFull()) {
+#if defined(SWITCH) || defined(__SWITCH__)
+    SwitchTrace("TEXT_WIN DisplayCharacter exit win=" + std::to_string(window_num_) + " full=true");
+#endif
     return false;
+  }
 
   set_is_visible(true);
 
@@ -556,23 +593,28 @@ bool TextWindow::DisplayCharacter(const std::string& current,
     if (MustLineBreak(cur_codepoint, rest)) {
       HardBrake();
 
-      if (IsFull())
+      if (IsFull()) {
+#if defined(SWITCH) || defined(__SWITCH__)
+        SwitchTrace("TEXT_WIN DisplayCharacter exit win=" + std::to_string(window_num_) + " full_after_linebreak=true");
+#endif
         return false;
+      }
     }
 
     RGBColour shadow = RGBAColour::Black().rgb();
     text_system_.RenderGlyphOnto(current,
                                  font_size_in_pixels(),
                                  next_char_italic_,
-                                 font_colour_,
-                                 &shadow,
+                                 RGBAColour::White().rgb(),
+                                 nullptr,
                                  text_insertion_point_x_,
                                  text_insertion_point_y_,
                                  GetTextSurface());
     next_char_italic_ = false;
-    text_wrapping_point_x_ += GetWrappingWidthFor(cur_codepoint);
+    int letter_spacing = (cur_codepoint == 0x20) ? 0 : text_system_.font_letter_spacing();
+    text_wrapping_point_x_ += GetWrappingWidthFor(cur_codepoint) + letter_spacing;
 
-    if (cur_codepoint < 127) {
+    if (cur_codepoint < 127 or (cur_codepoint >= 0x0080 && cur_codepoint <= 0x00FF) or (cur_codepoint >= 0x0400 and cur_codepoint <= 0x052F)) {
       // This is a basic ASCII character. In normal RealLive, western text
       // appears to be treated as half width monospace. If we're here, we are
       // either in a manually laid out western game (therefore we should try to
@@ -582,17 +624,17 @@ bool TextWindow::DisplayCharacter(const std::string& current,
       if (text_system_.FontIsMonospaced()) {
         // If our font is monospaced (ie msgothic.ttc), we want to follow the
         // game's layout instructions perfectly.
-        text_insertion_point_x_ += GetWrappingWidthFor(cur_codepoint);
+        text_insertion_point_x_ += GetWrappingWidthFor(cur_codepoint) + letter_spacing;
       } else {
         // If out font has different widths for 'i' and 'm', we aren't using
         // the recommended font so we'll try laying out the text so that
         // kerning looks better. This is the common case.
         text_insertion_point_x_ +=
-            text_system_.GetCharWidth(font_size_in_pixels(), cur_codepoint);
+            text_system_.GetCharWidth(font_size_in_pixels(), cur_codepoint) + letter_spacing;
       }
     } else {
       // Move the insertion point forward one character
-      text_insertion_point_x_ += font_size_in_pixels_ + x_spacing_;
+      text_insertion_point_x_ += font_size_in_pixels_ + x_spacing_ + letter_spacing;
     }
 
     if (indent_after_spacing)
@@ -607,6 +649,9 @@ bool TextWindow::DisplayCharacter(const std::string& current,
 
   last_token_was_name_ = false;
 
+#if defined(SWITCH) || defined(__SWITCH__)
+  SwitchTrace("TEXT_WIN DisplayCharacter exit win=" + std::to_string(window_num_) + " success=true");
+#endif
   return true;
 }
 
@@ -619,7 +664,11 @@ bool TextWindow::DisplayCharacter(const std::string& current,
 //
 
 bool TextWindow::MustLineBreak(int cur_codepoint, const std::string& rest) {
-  int char_width = GetWrappingWidthFor(cur_codepoint);
+  int char_width = ((cur_codepoint < 127) || (cur_codepoint >= 0x0080 && cur_codepoint <= 0x00FF) || (cur_codepoint >= 0x0400 && cur_codepoint <= 0x052F)) ? text_system_.GetCharWidth(font_size_in_pixels(), cur_codepoint) : GetWrappingWidthFor(cur_codepoint);
+  if (cur_codepoint != 0x20) {
+    char_width += text_system_.font_letter_spacing();
+    if (char_width < 1) char_width = 1;
+  }
   bool cur_codepoint_is_kinsoku = IsKinsoku(cur_codepoint) ||
                                   cur_codepoint == 0x20;
   int normal_width =
@@ -647,7 +696,14 @@ bool TextWindow::MustLineBreak(int cur_codepoint, const std::string& rest) {
     string::const_iterator cur = rest.begin();
     string::const_iterator end = rest.end();
     while (cur != end) {
-      int point = utf8::next(cur, end);
+      int point = 0;
+      try {
+        point = utf8::next(cur, end);
+      } catch (...) {
+        point = static_cast<unsigned char>(*cur);
+        cur++;
+      }
+
       if (IsKinsoku(point)) {
         final_insertion_x += GetWrappingWidthFor(point);
 
@@ -714,16 +770,28 @@ void TextWindow::MarkRubyBegin() {
 }
 
 void TextWindow::SetRGBAF(const vector<int>& attr) {
-  colour_ = RGBAColour(attr.at(0), attr.at(1), attr.at(2), attr.at(3));
+  int alpha = attr.at(3);
+  if (alpha < 180) {
+    alpha = 190;
+  }
+  if (alpha > 145) {
+    alpha = 145;
+  }
+  colour_ = RGBAColour(attr.at(0), attr.at(1), attr.at(2), alpha);
   set_filter(attr.at(4));
 }
 
 void TextWindow::SetMousePosition(const Point& pos) {
   if (in_selection_mode()) {
-    for_each(selections_.begin(),
-             selections_.end(),
-             [&](unique_ptr<SelectionElement>& e) {
-               e->SetMousePosition(pos); });
+    bool found_first = false;
+    for (auto& e : selections_) {
+      if (!found_first && e->IsHighlighted(pos)) {
+        e->set_highlighted(true);
+        found_first = true;
+      } else {
+        e->set_highlighted(false);
+      }
+    }
   }
 
   textbox_waku_->SetMousePosition(pos);
@@ -765,7 +833,52 @@ bool TextWindow::HandleMouseClick(RLMachine& machine,
   return false;
 }
 
-void TextWindow::StartSelectionMode() { in_selection_mode_ = true; }
+void TextWindow::StartSelectionMode() {
+  in_selection_mode_ = true;
+  if (!selections_.empty()) {
+    selections_[0]->set_highlighted(true);
+  }
+}
+
+void TextWindow::HighlightNextSelection() {
+  if (selections_.empty()) return;
+  int current = -1;
+  for (size_t i = 0; i < selections_.size(); ++i) {
+    if (selections_[i]->is_highlighted()) {
+      current = i;
+      selections_[i]->set_highlighted(false);
+    }
+  }
+  int next = (current == -1) ? 0 : (current + 1) % selections_.size();
+  selections_[next]->set_highlighted(true);
+  SetMousePosition(selections_[next]->GetCenter());
+}
+
+void TextWindow::HighlightPrevSelection() {
+  if (selections_.empty()) return;
+  int current = -1;
+  for (size_t i = 0; i < selections_.size(); ++i) {
+    if (selections_[i]->is_highlighted()) {
+      current = i;
+      selections_[i]->set_highlighted(false);
+    }
+  }
+  int prev = (current <= 0) ? selections_.size() - 1 : current - 1;
+  selections_[prev]->set_highlighted(true);
+  SetMousePosition(selections_[prev]->GetCenter());
+}
+
+void TextWindow::SelectCurrentSelection() {
+  for (size_t i = 0; i < selections_.size(); ++i) {
+    if (selections_[i]->is_highlighted()) {
+      selections_[i]->TriggerSelection();
+      return;
+    }
+  }
+  if (!selections_.empty()) {
+    selections_[0]->TriggerSelection();
+  }
+}
 
 void TextWindow::SetSelectionCallback(const std::function<void(int)>& in) {
   selection_callback_ = in;
@@ -779,9 +892,11 @@ void TextWindow::EndSelectionMode() {
 }
 
 int TextWindow::GetWrappingWidthFor(int cur_codepoint) {
-  if (cur_codepoint < 127) {
-    return std::floor((font_size_in_pixels_ + x_spacing_) / 2.0f);
+  int w = 0;
+  if ((cur_codepoint < 127) || (cur_codepoint >= 0x0080 && cur_codepoint <= 0x00FF) || (cur_codepoint >= 0x0400 && cur_codepoint <= 0x052F)) {
+    w = text_system_.GetCharWidth(font_size_in_pixels(), cur_codepoint);
   } else {
-    return font_size_in_pixels_ + x_spacing_;
+    w = font_size_in_pixels_ + x_spacing_;
   }
+  return w < 0 ? 0 : w;
 }

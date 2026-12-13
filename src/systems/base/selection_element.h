@@ -52,10 +52,21 @@ class SelectionElement {
   void SetMousePosition(const Point& pos);
   bool HandleMouseClick(const Point& pos, bool pressed);
 
+  bool is_highlighted() const { return is_highlighted_; }
+  void set_highlighted(bool h);
+
+  Point GetCenter() const;
+
+  void TriggerSelection() {
+    if (selection_callback_)
+      selection_callback_(id_);
+  }
+
   void Render();
 
- private:
   bool IsHighlighted(const Point& p);
+
+ private:
 
   bool is_highlighted_;
 

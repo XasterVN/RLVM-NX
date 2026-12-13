@@ -43,6 +43,7 @@
 // PauseLongOperation
 // -----------------------------------------------------------------------
 
+extern "C" { bool g_rlvm_is_paused = false; bool g_rlvm_finish_line = false; bool g_instant_line = false; }
 PauseLongOperation::PauseLongOperation(RLMachine& machine)
     : LongOperation(), machine_(machine), is_done_(false) {
   TextSystem& text = machine_.system().text();
@@ -58,10 +59,11 @@ PauseLongOperation::PauseLongOperation(RLMachine& machine)
   machine_.system().graphics().MarkScreenAsDirty(GUT_TEXTSYS);
 
   // We undo this in the destructor
+  g_instant_line = false;
   text.set_in_pause_state(true);
 }
 
-PauseLongOperation::~PauseLongOperation() {
+PauseLongOperation::~PauseLongOperation() { g_rlvm_is_paused = false;
   machine_.system().text().set_in_pause_state(false);
 }
 

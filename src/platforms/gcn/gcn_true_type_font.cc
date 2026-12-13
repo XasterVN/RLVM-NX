@@ -50,10 +50,13 @@ GCNTrueTypeFont::GCNTrueTypeFont(const std::string& filename, int size)
 
   font_ = TTF_OpenFont(filename.c_str(), size);
 
+  if (font_ == NULL) font_ = TTF_OpenFont("sdmc:/switch/rlvm/font.ttf", size);
   if (font_ == NULL) {
     throw GCN_EXCEPTION("GCNTrueTypeFont::GCNTrueTypeFont. " +
                         std::string(TTF_GetError()));
   }
+
+  TTF_SetFontHinting(font_, TTF_HINTING_NORMAL);
 
   registrar_.Add(this,
                  NotificationType::FULLSCREEN_STATE_CHANGED,
@@ -104,7 +107,7 @@ void GCNTrueTypeFont::drawString(gcn::Graphics* graphics,
       textSurface = TTF_RenderUTF8_Solid(font_, text.c_str(), sdlCol);
     }
 
-    SDL_LockSurface(textSurface);
+    SDL_Surface* conv = SDL_ConvertSurfaceFormat(textSurface, SDL_PIXELFORMAT_ABGR8888, 0); SDL_FreeSurface(textSurface); textSurface = conv; SDL_LockSurface(textSurface);
     {
       image.reset(new gcn::OpenGLImage((const unsigned int*)textSurface->pixels,
                                        textSurface->w,

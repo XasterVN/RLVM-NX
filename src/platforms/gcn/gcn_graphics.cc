@@ -117,9 +117,9 @@ void GCNGraphics::drawImageRect(int x, int y, int w, int h, ImageRect& i) {
                      h - i.top().height() - i.bottom().height());
 
   // Draw the corners
-  drawImageImpl(image, i.topLeft(), 0, 0);
-  drawImageImpl(image, i.topRight(), w - i.topRight().width(), 0);
-  drawImageImpl(image, i.bottomLeft(), 0, h - i.bottomLeft().height());
+  // drawImageImpl(image, i.topLeft(), 0, 0);
+  // drawImageImpl(image, i.topRight(), w - i.topRight().width(), 0);
+  // drawImageImpl(image, i.bottomLeft(), 0, h - i.bottomLeft().height());
   drawImageImpl(image,
                 i.bottomRight(),
                 w - i.bottomRight().width(),
@@ -168,7 +168,7 @@ void GCNGraphics::drawImageStretched(gcn::Image* image,
   glEnable(GL_BLEND);
 
   // Draw a textured quad -- the image
-  glBegin(GL_QUADS);
+  glColor4ub(255, 255, 255, 255); glBegin(GL_QUADS);
   glTexCoord2f(texX1, texY1);
   glVertex3i(dstX, dstY, 0);
 

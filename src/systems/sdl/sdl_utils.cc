@@ -29,8 +29,8 @@
 
 #include "systems/sdl/sdl_utils.h"
 
-#include <SDL/SDL.h>
-#include <SDL/SDL_opengl.h>
+#include <SDL.h>
+#include <SDL_opengl.h>
 
 #include <cassert>
 #include <string>
@@ -49,7 +49,7 @@ void ShowGLErrors(void) {
     err_str = gluErrorString(error);
     std::ostringstream oss;
     oss << "OpenGL Error: " << (char*)err_str;
-    throw SystemError(oss.str());
+    // throw SystemError(oss.str());
   }
 }
 

@@ -26,6 +26,7 @@
 
 #include "systems/base/text_waku_type4.h"
 
+#include <algorithm>
 #include <ostream>
 #include <string>
 #include <vector>
@@ -95,13 +96,23 @@ void TextWakuType4::Render(std::ostream* tree,
 
   if (waku_main_) {
     // Calculate the location/area and render the filtered background.
+    // Inset the backing past the corner pieces so the fill stays strictly
+    // inside the decorative frame opening and doesn't poke out at the edges.
+    int inset_left = std::max(0, top_left.rect.width() - left_side.rect.width());
+    int inset_right =
+        std::max(0, top_right.rect.width() - right_side.rect.width());
+    int inset_top =
+        std::max(0, top_left.rect.height() - top_center.rect.height());
+    int inset_bottom =
+        std::max(0, bottom_left.rect.height() - bottom_center.rect.height());
     Point backing_point =
-        box_location + Size(left_side.rect.width(), top_center.rect.height()) -
-        Size(area_left_, area_top_);
-    Size backing_size =
-        content_size + Size(area_left_ + area_right_, area_top_ + area_bottom_);
-    std::shared_ptr<Surface> backing = GetWakuBackingOfSize(backing_size);
-    backing->RenderToScreenAsColorMask(backing->GetRect(),
+        box_location + Size(left_side.rect.width() + inset_left,
+                            top_center.rect.height() + inset_top);
+    Size backing_size = content_size -
+                        Size(inset_left + inset_right, inset_top + inset_bottom);
+    std::shared_ptr<Surface> backing = GetWakuBackingOfSize(content_size);
+    Rect backing_src(Point(inset_left, inset_top), backing_size);
+    backing->RenderToScreenAsColorMask(backing_src,
                                        Rect(backing_point, backing_size),
                                        window_.colour(),
                                        window_.filter());

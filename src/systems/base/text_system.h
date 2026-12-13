@@ -116,6 +116,7 @@ class TextSystem : public EventListener {
   std::shared_ptr<TextWindow> GetCurrentWindow();
 
   void set_in_pause_state(bool in) { in_pause_state_ = in; }
+  bool in_pause_state() const { return in_pause_state_; }
 
   int active_window() const { return active_window_; }
   void set_active_window(int window) { active_window_ = window; }
@@ -240,7 +241,10 @@ class TextSystem : public EventListener {
       int insertion_point_y,
       const std::shared_ptr<Surface>& destination) = 0;
 
-  virtual int GetCharWidth(int size, uint16_t codepoint) = 0;
+  virtual int GetCharWidth(int size, uint32_t codepoint) = 0;
+
+  virtual int font_scale_percent() const { return 100; }
+  virtual int font_letter_spacing() const { return 0; }
 
   // Whether the current font has monospaced Roman letters.
   virtual bool FontIsMonospaced() = 0;

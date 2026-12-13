@@ -48,6 +48,9 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <sstream>
+#include "utilities/switch_trace.h"
+#include "utf8cpp/utf8.h"
 
 #include "encodings/codepage.h"
 #include "encodings/western.h"
@@ -124,58 +127,105 @@ int RlBabelDLL::CallDLL(RLMachine& machine,
                         int arg2,
                         int arg3,
                         int arg4) {
+#if defined(SWITCH) || defined(__SWITCH__)
+  std::ostringstream oss;
+  oss << "RLBABEL ENTER func=" << func << " arg1=" << arg1 << " arg2=" << arg2 << " arg3=" << arg3 << " arg4=" << arg4;
+  if (func == dllTextoutStart || func == dllTextoutAppend || func == dllTextoutNewScreen || func == dllAddGloss || func == dllSetWindowName) {
+    if (arg1 != -1) {
+      try {
+        std::string s = *GetSvar(arg1);
+        oss << " str(arg1) hex=" << BytesToHex(s);
+      } catch (...) {}
+    }
+  } else if (func == dllTestGlosses) {
+    if (arg3 != -1) {
+      try {
+        std::string s = *GetSvar(arg3);
+        oss << " str(arg3) hex=" << BytesToHex(s);
+      } catch (...) {}
+    }
+  }
+  SwitchTrace(oss.str());
+#endif
+
+  int ret = 0;
   switch (func) {
     case dllInitialise:
-      return Initialize(arg1, arg2);
+      ret = Initialize(arg1, arg2);
+      break;
     case dllTextoutStart:
       if (arg1 == -1) {
         TextoutClear();
-        return 1;
+        ret = 1;
       } else {
         TextoutClear();
-        return TextoutAdd(*GetSvar(arg1));
+        ret = TextoutAdd(*GetSvar(arg1));
       }
+      break;
     case dllTextoutAppend:
-      return TextoutAdd(*GetSvar(arg1));
+      ret = TextoutAdd(*GetSvar(arg1));
+      break;
     case dllTextoutGetChar:
-      return TextoutGetChar(GetSvar(arg1), GetIvar(arg2));
+      ret = TextoutGetChar(GetSvar(arg1), GetIvar(arg2));
+      break;
     case dllTextoutNewScreen:
-      return StartNewScreen(*GetSvar(arg1));
+      ret = StartNewScreen(*GetSvar(arg1));
+      break;
     case dllSetNameMod: {
       std::shared_ptr<TextWindow> textWindow = GetWindow(arg1);
       int original_mod = textWindow->name_mod();
       textWindow->set_name_mod(arg2);
-      return original_mod;
+      ret = original_mod;
+      break;
     }
     case dllGetNameMod:
-      return GetWindow(arg1)->name_mod();
+      ret = GetWindow(arg1)->name_mod();
+      break;
     case dllGetTextWindow:
-      return GetWindow(-1)->window_number();
+      ret = GetWindow(-1)->window_number();
+      break;
     case dllSetWindowName:
-      return SetCurrentWindowName(GetSvar(arg1));
+      ret = SetCurrentWindowName(GetSvar(arg1));
+      break;
     case endSetWindowName:
     case endGetCharWinNam: {
       // Should never happen since we don't do the insane trick of overwriting
       // instruction memory to set the name of set the window name.
-      return getcError;
+      ret = getcError;
+      break;
     }
     case dllClearGlosses:
-      return ClearGlosses();
+      ret = ClearGlosses();
+      break;
     case dllNewGloss:
-      return NewGloss();
+      ret = NewGloss();
+      break;
     case dllAddGloss:
-      return AddGloss(*GetSvar(arg1));
+      ret = AddGloss(*GetSvar(arg1));
+      break;
     case dllTestGlosses:
-      return TestGlosses(arg1, arg2, GetSvar(arg3), arg4);
+      ret = TestGlosses(arg1, arg2, GetSvar(arg3), arg4);
+      break;
     case dllGetRCommandMod: {
       int window = GetWindow(arg1)->window_number();
-      return machine.system().gameexe()("WINDOW")(window)("R_COMMAND_MOD");
+      ret = machine.system().gameexe()("WINDOW")(window)("R_COMMAND_MOD");
+      break;
     }
     case dllMessageBox:
     //      return rlMsgBox(arg1, arg2);
     default:
-      return -1;
+      ret = -1;
+      break;
   }
+
+#if defined(SWITCH) || defined(__SWITCH__)
+  {
+    std::ostringstream exit_oss;
+    exit_oss << "RLBABEL EXIT func=" << func << " ret=" << ret;
+    SwitchTrace(exit_oss.str());
+  }
+#endif
+  return ret;
 }
 
 const std::string& RlBabelDLL::GetDLLName() const {
@@ -215,8 +265,7 @@ int RlBabelDLL::TextoutAdd(const std::string& str) {
         string += 2;
         // Find character
         while (offset-- && *namestr) {
-          if (shiftjis_lead_byte(*namestr++))
-            ++namestr;
+          ++namestr;
         }
         // Copy character
         if (*namestr) {
@@ -250,7 +299,7 @@ int RlBabelDLL::TextoutAdd(const std::string& str) {
 }
 
 void RlBabelDLL::AppendChar(const char*& ch) {
-  if (add_is_italic) {
+  if (false && add_is_italic) {
     uint16_t uc = *ch++;
     if (shiftjis_lead_byte(uc))
       uc = (uc << 8) | *ch++;
@@ -259,7 +308,7 @@ void RlBabelDLL::AppendChar(const char*& ch) {
       cp932_text_buffer += uc >> 8;
     cp932_text_buffer += uc & 0xff;
   } else {
-    CopyOneShiftJisCharacter(ch, cp932_text_buffer);
+    cp932_text_buffer += *ch++;
   }
 }
 
@@ -411,7 +460,7 @@ int RlBabelDLL::TextoutGetChar(StringReferenceIterator buffer,
           if (index < kCodeMapSize)
             rv = codemap[index];
           else
-            rv = getcError;
+            rv = 0x20;
           text_index = ++end_token_index;
           return rv;
         }
@@ -424,7 +473,7 @@ int RlBabelDLL::TextoutGetChar(StringReferenceIterator buffer,
         if (index < kCodeMapSize)
           rv = codemap[index];
         else
-          rv = getcError;
+          rv = 0x20;
         text_index = ++end_token_index;
         return rv;
       }
@@ -453,8 +502,7 @@ int RlBabelDLL::TextoutGetChar(StringReferenceIterator buffer,
         while (end_token() == ' ')
           ++end_token_index;
         while (!token_delimiter(end_token()))
-          end_token_index += 1 + shiftjis_lead_byte(end_token()) +
-                             (end_token() == 6 || end_token() == 7 ? 2 : 0);
+          end_token_index += 1 + (end_token() == 6 || end_token() == 7 ? 2 : 0);
         if (end_token() == '-')
           ++end_token_index;
         // If the token will not fit on the current line, insert a
@@ -480,31 +528,50 @@ int RlBabelDLL::TextoutGetChar(StringReferenceIterator buffer,
   if (cur_pos() == 6 || cur_pos() == 7) {
     // TODO(erg): Missing special case for emoji...
     cerr << "Implement special case for emoji in textoutGetChar!" << endl;
-    return getcError;
+    text_index += 3; return TextoutGetChar(buffer, xmod);
   }
 
   // Fill buf with the next character, and xmod with how far to
   // adjust its width.
-  uint16_t full_char = 0;
-  char first_byte = cp932_text_buffer[text_index++];
-  std::string cp932_char_out;
-  cp932_char_out += first_byte;
-  if (shiftjis_lead_byte(first_byte)) {
-    cp932_char_out += cp932_text_buffer[text_index++];
-    full_char = (cp932_char_out[0] << 8) | cp932_char_out[1];
+  if (text_index >= cp932_text_buffer.size())
+    return getcEndOfString;
+
+  unsigned char first_byte = cp932_text_buffer[text_index];
+  std::string char_out;
+  uint32_t unicode_codepoint = first_byte;
+
+  if (first_byte < 0x80) {
+    char_out += first_byte;
+    text_index++;
+    unicode_codepoint = first_byte;
+  } else if (shiftjis_lead_byte(first_byte) && text_index + 1 < cp932_text_buffer.size()) {
+    unsigned char second_byte = cp932_text_buffer[text_index + 1];
+    text_index += 2;
+    uint16_t cp932_char = (first_byte << 8) | second_byte;
+    Codepage& cp = Cp::instance(machine_.GetTextEncoding());
+    uint16_t native_char = cp.JisDecode(cp932_char);
+    unicode_codepoint = cp.Convert(native_char);
+    utf8::append(unicode_codepoint, back_inserter(char_out));
+  } else if (first_byte >= 0x80) {
+    Codepage& cp = Cp::instance(machine_.GetTextEncoding());
+    unicode_codepoint = cp.Convert(first_byte);
+    text_index++;
+    utf8::append(unicode_codepoint, back_inserter(char_out));
   } else {
-    full_char = cp932_char_out[0];
+    char_out += first_byte;
+    text_index++;
+    unicode_codepoint = first_byte;
   }
 
   // FIXME: what's wrong with nbsps?
-  if (full_char == 0x89a0) {
-    cp932_char_out.clear();
-    cp932_char_out += 0x20;
-    full_char = 0x20;
+  if (unicode_codepoint == 0x00a0) {
+    char_out.clear();
+    char_out += 0x20;
+    unicode_codepoint = 0x20;
   }
 
-  *buffer = cp932_char_out;
-  *xmod = GetCharWidth(full_char, true);
+  *buffer = char_out;
+  *xmod = GetCharWidth(unicode_codepoint, true);
   return rv;
 }
 
@@ -572,15 +639,18 @@ int RlBabelDLL::TestGlosses(int x,
   return 1;
 }
 
+int RlBabelDLL::GetCharWidth(uint32_t unicode_codepoint, bool as_xmod) {
+  std::shared_ptr<TextWindow> window = GetWindow(-1);
+  int font_size = window->font_size_in_pixels();
+  int width = machine_.system().text().GetCharWidth(font_size, unicode_codepoint);
+  return as_xmod ? window->insertion_point_x() + width : width;
+}
+
 int RlBabelDLL::GetCharWidth(uint16_t cp932_char, bool as_xmod) {
   Codepage& cp = Cp::instance(machine_.GetTextEncoding());
   uint16_t native_char = cp.JisDecode(cp932_char);
   uint16_t unicode_codepoint = cp.Convert(native_char);
-  std::shared_ptr<TextWindow> window = GetWindow(-1);
-  int font_size = window->font_size_in_pixels();
-  // TODO(erg): Can I somehow modify this to try to do proper kerning?
-  int width = machine_.system().text().GetCharWidth(font_size, unicode_codepoint);
-  return as_xmod ? window->insertion_point_x() + width : width;
+  return GetCharWidth(static_cast<uint32_t>(unicode_codepoint), as_xmod);
 }
 
 bool RlBabelDLL::LineBreakRequired() {
@@ -589,15 +659,14 @@ bool RlBabelDLL::LineBreakRequired() {
   int width = 0;
   std::string::size_type ptr = text_index;
   while (ptr < end_token_index) {
-    uint16_t cp932_char = ConsumeNextCharacter(ptr);
-    if (text_index < end_token_index) {
-      width += GetCharWidth(cp932_char, false);
-    } else {
-      width += window->font_size_in_pixels();
-    }
+    std::string::size_type old_ptr = ptr;
+    uint32_t codepoint = ConsumeNextCharacter(ptr);
+    if (ptr <= old_ptr) ptr = old_ptr + 1;
+
+    width += std::max(0, GetCharWidth(codepoint, false));
   }
 
-  int max_space = window->GetTextWindowSize().width();
+  int max_space = window->GetTextWindowSize().width(); if (max_space <= 0) return false;
   int remaining_space = max_space - window->insertion_point_x();
 
   // If the token will fit on the current line, no line break is required.
@@ -609,18 +678,17 @@ bool RlBabelDLL::LineBreakRequired() {
   max_space -= window->current_indentation();
   if (width >= max_space) {
     ptr = text_index;
-    uint16_t cp932_char = ConsumeNextCharacter(ptr);
-    width = GetCharWidth(cp932_char, false);
+    uint32_t codepoint = ConsumeNextCharacter(ptr);
+    width = GetCharWidth(codepoint, false);
 
     // If the first character will fit on the current line, a line break is not
     // required.
     if (width < remaining_space) {
       while (ptr < end_token_index) {
-        cp932_char = ConsumeNextCharacter(ptr);
-        int cw = GetCharWidth(cp932_char, false);
+        codepoint = ConsumeNextCharacter(ptr);
+        int cw = GetCharWidth(codepoint, false);
         if (width + cw >= remaining_space)
           break;
-        ptr += 1 + (cp932_char > 0xff);
         width += cw;
       }
 
@@ -630,17 +698,16 @@ bool RlBabelDLL::LineBreakRequired() {
 
     // If nothing CAN fit, EVER, something is seriously wrong; we
     // bail out to avoid disaster.
-    if (width >= max_space)
+    if (width >= max_space || max_space <= 0)
       return false;
 
     // If this is not the case, however, we truncate to fit on the
     // next line, and a break is required.
     while (ptr < end_token_index) {
-      cp932_char = ConsumeNextCharacter(ptr);
-      int cw = GetCharWidth(cp932_char, false);
+      codepoint = ConsumeNextCharacter(ptr);
+      int cw = GetCharWidth(codepoint, false);
       if (width + cw >= remaining_space)
         break;
-      ptr += 1 + (cp932_char > 0xff);
       width += cw;
     }
 
@@ -653,13 +720,30 @@ bool RlBabelDLL::LineBreakRequired() {
   return true;
 }
 
-uint16_t RlBabelDLL::ConsumeNextCharacter(std::string::size_type& index) {
-  char cp932sb = cp932_text_buffer[index++];
-  uint16_t cp932 = cp932sb;
-  if (shiftjis_lead_byte(cp932sb))
-    cp932 = (cp932 << 8) | cp932_text_buffer[index++];
-
-  return cp932;
+uint32_t RlBabelDLL::ConsumeNextCharacter(std::string::size_type& index) {
+  if (index >= cp932_text_buffer.size())
+    return 0;
+  unsigned char first_byte = cp932_text_buffer[index];
+  if (first_byte < 0x80) {
+    index++;
+    return first_byte;
+  }
+  if (shiftjis_lead_byte(first_byte) && index + 1 < cp932_text_buffer.size()) {
+    unsigned char second_byte = cp932_text_buffer[index + 1];
+    index += 2;
+    uint16_t cp932_char = (first_byte << 8) | second_byte;
+    Codepage& cp = Cp::instance(machine_.GetTextEncoding());
+    uint16_t native_char = cp.JisDecode(cp932_char);
+    return cp.Convert(native_char);
+  }
+  if (first_byte >= 0x80) {
+    Codepage& cp = Cp::instance(machine_.GetTextEncoding());
+    uint16_t cp_val = cp.Convert(first_byte);
+    index++;
+    return cp_val;
+  }
+  index++;
+  return first_byte;
 }
 
 IntReferenceIterator RlBabelDLL::GetIvar(int addr) {

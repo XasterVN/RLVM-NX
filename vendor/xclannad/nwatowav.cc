@@ -168,7 +168,7 @@
 #include<unistd.h>	// for isatty() function
 #include<sys/stat.h>
 #include<string.h>
-
+#include<vector>
 #include "endian.hpp"
 
 #ifdef WORDS_BIGENDIAN
@@ -426,9 +426,10 @@ void NWAData::ReadHeader(FILE* in, int _file_size) {
 	if (complevel == -1) return;
 	/* offset index 読み込み */
 	offsets = new int[blocks];
-	fread(offsets, blocks, 4, in);
+	std::vector<char> temp_buf(blocks * 4);
+	fread(temp_buf.data(), blocks, 4, in);
 	for (i=0; i<blocks; i++) {
-		offsets[i] = read_little_endian_int((char*)(offsets+i));
+		offsets[i] = read_little_endian_int(temp_buf.data() + i * 4);
 	}
 	if (feof(in) || ferror(in)) {
 		fprintf(stderr,"invalid stream\n");

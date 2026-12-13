@@ -35,6 +35,10 @@
 
 #include <string>
 
+#ifdef __SWITCH__
+extern "C" bool appletMainLoop(void);
+#endif
+
 namespace libreallive {
 namespace compression {
 
@@ -128,6 +132,12 @@ void Decompress(const char* src,
   unsigned char mask = 8;
   char flag = *src++ ^ xor_mask[mask++];
   while (src < srcend && dst < dstend) {
+#ifdef __SWITCH__
+    static int switch_poll_cnt = 0;
+    if ((switch_poll_cnt++ & 0x3FF) == 0) {
+      appletMainLoop();
+    }
+#endif
     if (bit == 256) {
       bit = 1;
       flag = *src++ ^ xor_mask[mask++];
