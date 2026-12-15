@@ -27,13 +27,20 @@ struct GameEntry {
 };
 struct Config { int lang = 0, theme = 0, accent = 0, view = 0, aspect = 0, fps30 = 0; int font_bold = 0, font_scale = 100, font_width = 100, font_spacing = 0; };
 static int ClampCfgInt(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
+static bool IsBlockedFolder(const std::string& name) {
+  std::string n = name;
+  for (auto& c : n) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  return n == "COVERS" or n == "FONTS" or n == "GUIDES" or
+         n == "SAVES" or n == "PLAYTIME" or n == "TITLES" or n == "TUTORIAL" or
+         n == "GAMES" or n == "KINETICDATA" or n == "REALLIVEDATA";
+}
 static int ClampFontPct(int v, int lo) {
   v = ClampCfgInt(v, lo, lo + 30);
   int snapped = lo + ((v - lo + 2) / 5) * 5;
   if (snapped > lo + 30) snapped = lo + 30;
   return snapped;
 }
-void LoadCfg(Config& c) { FILE* f = std::fopen("sdmc:/switch/rlvm/launcher.cfg", "r"); if (f) { std::fscanf(f, "%d %d %d %d %d %d %d %d %d %d", &c.lang, &c.theme, &c.accent, &c.view, &c.aspect, &c.fps30, &c.font_bold, &c.font_scale, &c.font_width, &c.font_spacing); std::fclose(f); } c.lang = ClampCfgInt(c.lang, 0, 1); c.theme = ClampCfgInt(c.theme, 0, 1); c.accent = ClampCfgInt(c.accent, 0, 4); c.view = ClampCfgInt(c.view, 0, 2); c.aspect = ClampCfgInt(c.aspect, 0, 1); c.fps30 = ClampCfgInt(c.fps30, 0, 1); c.font_bold = ClampCfgInt(c.font_bold, 0, 1); c.font_scale = ClampFontPct(c.font_scale, 85); c.font_width = ClampFontPct(c.font_width, 80); c.font_spacing = ClampCfgInt(c.font_spacing, -3, 2); }
+void LoadCfg(Config& c) { FILE* f = std::fopen("sdmc:/switch/rlvm/launcher.cfg", "r"); if (f) { std::fscanf(f, "%d %d %d %d %d %d %d %d %d %d", &c.lang, &c.theme, &c.accent, &c.view, &c.aspect, &c.fps30, &c.font_bold, &c.font_scale, &c.font_width, &c.font_spacing); std::fclose(f); } c.lang = ClampCfgInt(c.lang, 0, 1); c.theme = ClampCfgInt(c.theme, 0, 2); c.accent = ClampCfgInt(c.accent, 0, 4); c.view = ClampCfgInt(c.view, 0, 2); c.aspect = ClampCfgInt(c.aspect, 0, 1); c.fps30 = ClampCfgInt(c.fps30, 0, 1); c.font_bold = ClampCfgInt(c.font_bold, 0, 1); c.font_scale = ClampFontPct(c.font_scale, 85); c.font_width = ClampFontPct(c.font_width, 80); c.font_spacing = ClampCfgInt(c.font_spacing, -3, 2); }
 void SaveCfg(const Config& c) { FILE* f = std::fopen("sdmc:/switch/rlvm/launcher.cfg", "w"); if (f) { std::fprintf(f, "%d %d %d %d %d %d %d %d %d %d\n", c.lang, c.theme, c.accent, c.view, c.aspect, c.fps30, c.font_bold, c.font_scale, c.font_width, c.font_spacing); std::fclose(f); } }
 int LoadSecs(const std::string& id) { int s = 0; FILE* f = std::fopen(("sdmc:/switch/rlvm/playtime/" + id + ".txt").c_str(), "r"); if (f) { std::fscanf(f, "%d", &s); std::fclose(f); } return s; }
 
@@ -472,42 +479,79 @@ bool HasGameFiles(const fs::path& dir, fs::path& out_root) {
 
 std::vector<GameEntry> ScanGames(SDL_Renderer* ren) {
   std::vector<GameEntry> list;
-  DIR* d = opendir("sdmc:/switch/rlvm");
-  if (!d) {
-    mkdir("sdmc:/switch/rlvm", 0777);
-    d = opendir("sdmc:/switch/rlvm");
-    if (!d) return list;
-  }
-  struct dirent* ent;
-  while ((ent = readdir(d)) != nullptr) {
-    std::string name = ent->d_name;
-    if (name == "." or name == ".." or name == "saves" or name == "covers" or name == "playtime" or name == "titles" or name == "fonts") continue;
+  const fs::path root = "sdmc:/switch/rlvm";
+  std::vector<fs::path> seen_paths;
+
+  auto try_add_game = [&](const fs::path& cand) {
+    if (std::find(seen_paths.begin(), seen_paths.end(), cand) != seen_paths.end()) return;
+    seen_paths.push_back(cand);
+    fs::path resolved;
+    if (!HasGameFiles(cand, resolved)) return;
+    std::string name = cand.filename().string();
+    if (name.empty() or IsBlockedFolder(name)) return;
     try {
-      fs::path candidate = fs::path("sdmc:/switch/rlvm") / name, resolved;
-      if (HasGameFiles(candidate, resolved)) {
-        std::vector<std::string> fonts = GetGameFonts(resolved.string());
-        std::string saved_font = LoadGameFont(name);
-        if (saved_font.empty() && fonts.size() == 1) {
-          saved_font = fonts[0];
-          SaveGameFont(name, saved_font);
-        } else if (!saved_font.empty()) {
-          bool found = false;
-          for (const auto& f : fonts) {
-            if (f == saved_font) { found = true; break; }
-          }
-          if (!found) saved_font = "";
+      std::vector<std::string> fonts = GetGameFonts(resolved.string());
+      std::string saved_font = LoadGameFont(name);
+      if (saved_font.empty() && fonts.size() == 1) {
+        saved_font = fonts[0];
+        SaveGameFont(name, saved_font);
+      } else if (!saved_font.empty()) {
+        bool found = false;
+        for (const auto& f : fonts) {
+          if (f == saved_font) { found = true; break; }
         }
-        bool is_icon = false;
-        SDL_Texture* cover_tex = TryLoadCover(ren, name, resolved.string(), is_icon);
-        list.push_back({name, LoadTitle(name), resolved.string(), name, LoadSecs(name), cover_tex, is_icon, fonts, saved_font});
+        if (!found) saved_font = "";
       }
-    } catch (...) {
-      // Ignore invalid game directory entries gracefully
+      bool is_icon = false;
+      SDL_Texture* cover_tex = TryLoadCover(ren, name, resolved.string(), is_icon);
+      list.push_back({name, LoadTitle(name), resolved.string(), name, LoadSecs(name), cover_tex, is_icon, fonts, saved_font});
+    } catch (...) {}
+  };
+
+  auto scan_dir = [&](const fs::path& dir, bool is_games_container) {
+    DIR* d = opendir(dir.string().c_str());
+    if (!d) return;
+    struct dirent* ent;
+    while ((ent = readdir(d)) != nullptr) {
+      std::string name = ent->d_name;
+      if (name == "." or name == ".." or IsBlockedFolder(name)) {
+        if (!is_games_container or IsBlockedFolder(name)) continue;
+      }
+      fs::path cand = dir / name;
+      bool is_blocked = IsBlockedFolder(name);
+      if (is_blocked) continue;
+      try_add_game(cand);
     }
-  }
-  closedir(d);
+    closedir(d);
+  };
+
+  // Level 0: games directly under the NRO directory
+  scan_dir(root, false);
+
+  // Levels 1-2: games under GAMES/, including one nested category level.
+  // The GAMES folder itself is never treated as a game.
+  try {
+    fs::path games_dir = root / "GAMES";
+    if (fs::exists(games_dir) && fs::is_directory(games_dir)) {
+      for (const auto& entry : fs::directory_iterator(games_dir)) {
+        if (!fs::is_directory(entry.path())) continue;
+        if (IsBlockedFolder(entry.path().filename().string())) continue;
+        try_add_game(entry.path());
+        // nested games inside a category folder under GAMES/
+        scan_dir(entry.path(), true);
+      }
+    }
+  } catch (...) {}
+
   std::sort(list.begin(), list.end(), [](const GameEntry& a, const GameEntry& b) { return a.title < b.title; });
-  return list;
+  // Stable de-duplication by resolved path in case a game folder is seen twice via different roots.
+  std::vector<GameEntry> deduped;
+  for (const auto& g : list) {
+    bool dup = false;
+    for (const auto& h : deduped) if (h.path == g.path) { dup = true; break; }
+    if (!dup) deduped.push_back(g);
+  }
+  return deduped;
 }
 TTF_Font* OpenPreviewFont(const std::string& path, int base_size, int bold, int scale_pct) {
   int scaled = (int)std::lround(base_size * scale_pct / 100.0f);
@@ -668,7 +712,7 @@ LauncherResult RunSwitchLauncher() {
         if (kDown & (HidNpadButton_Left | HidNpadButton_StickLLeft | HidNpadButton_StickRLeft)) sel = (sel - 1 + (int)games.size()) % (int)games.size();
         if (kDown & (HidNpadButton_Down | HidNpadButton_StickLDown | HidNpadButton_StickRDown)) sel = (sel + step_v) % (int)games.size();
         if (kDown & (HidNpadButton_Up | HidNpadButton_StickLUp | HidNpadButton_StickRUp)) sel = (sel - step_v + (int)games.size()) % (int)games.size();
-        if (kDown & HidNpadButton_A) { SDL_SetRenderDrawColor(ren, cfg.theme==0?15:242, cfg.theme==0?16:244, cfg.theme==0?22:248, 255); SDL_RenderClear(ren); DrawPill(ren, 440, 315, 400, 90, 26, accents[cfg.accent]); DrawTxt(ren, f_big, cfg.lang==0 ? "Загрузка..." : "Loading...", 640, 342, cfg.accent>=2 ? SDL_Color{20,22,30,255} : SDL_Color{255,255,255,255}, 1); SDL_RenderPresent(ren); res.launch = true; res.wide_screen = (cfg.aspect == 1); res.fps30 = (cfg.fps30 == 1); res.font_bold = cfg.font_bold; res.font_scale = cfg.font_scale; res.font_width = cfg.font_width; res.font_spacing = cfg.font_spacing; res.game_path = games[sel].path; res.save_id = games[sel].save_id; setenv("RLVM_GAME_FOLDER", games[sel].dir_name.c_str(), 1); res.font_path = games[sel].selected_font.empty() ? "" : (fs::path(games[sel].path) / "fonts" / games[sel].selected_font).string(); cleanup(); return res; }
+        if (kDown & HidNpadButton_A) { SDL_SetRenderDrawColor(ren, cfg.theme==2?0:(cfg.theme==0?15:242), cfg.theme==2?0:(cfg.theme==0?16:244), cfg.theme==2?0:(cfg.theme==0?22:248), 255); SDL_RenderClear(ren); DrawPill(ren, 440, 315, 400, 90, 26, accents[cfg.accent]); DrawTxt(ren, f_big, cfg.lang==0 ? "Загрузка..." : "Loading...", 640, 342, cfg.accent>=2 ? SDL_Color{20,22,30,255} : SDL_Color{255,255,255,255}, 1); SDL_RenderPresent(ren); res.launch = true; res.wide_screen = (cfg.aspect == 1); res.fps30 = (cfg.fps30 == 1); res.font_bold = cfg.font_bold; res.font_scale = cfg.font_scale; res.font_width = cfg.font_width; res.font_spacing = cfg.font_spacing; res.game_path = games[sel].path; res.save_id = games[sel].save_id; setenv("RLVM_GAME_FOLDER", games[sel].dir_name.c_str(), 1); res.font_path = games[sel].selected_font.empty() ? "" : (fs::path(games[sel].path) / "fonts" / games[sel].selected_font).string(); cleanup(); return res; }
       }
     } else if (menu_page == 1) {
       if (kDown & (HidNpadButton_B | HidNpadButton_X)) menu_page = 0;
@@ -679,7 +723,7 @@ LauncherResult RunSwitchLauncher() {
         if (set_idx == 0) menu_page = 2;
         else if (set_idx == 1) cfg.lang = 1 - cfg.lang;
         else if (set_idx == 2) { cfg.view = (cfg.view + 3 + dir) % 3; carousel_init = false; }
-        else if (set_idx == 3) cfg.theme = 1 - cfg.theme;
+        else if (set_idx == 3) cfg.theme = (cfg.theme + 1) % 3;
         else if (set_idx == 4) cfg.accent = (cfg.accent + 5 + dir) % 5;
         else if (set_idx == 5) cfg.aspect = 1 - cfg.aspect;
         else if (set_idx == 6) cfg.fps30 = 1 - cfg.fps30;
@@ -763,9 +807,11 @@ LauncherResult RunSwitchLauncher() {
     float settings_target_y = 90.0f + set_idx * 38.0f;
     float cursor_k = 1.0f - expf(-28.0f * dt);
     settings_cursor_y += (settings_target_y - settings_cursor_y) * cursor_k;
-    bool dark = (cfg.theme == 0);
-    SDL_Color bg = dark ? SDL_Color{15,16,22,255} : SDL_Color{242,244,248,255};
-    SDL_Color card = dark ? SDL_Color{28,30,40,255} : SDL_Color{255,255,255,255};
+    bool dark = (cfg.theme == 0 or cfg.theme == 2);
+    bool amoled = (cfg.theme == 2);
+    SDL_Color bg = amoled ? SDL_Color{0,0,0,255} : (cfg.theme == 0 ? SDL_Color{15,16,22,255} : SDL_Color{242,244,248,255});
+    SDL_Color card = amoled ? SDL_Color{10,10,12,255} : (cfg.theme == 0 ? SDL_Color{28,30,40,255} : SDL_Color{255,255,255,255});
+    SDL_Color panel = amoled ? SDL_Color{14,14,18,255} : card;
     SDL_Color fg = dark ? SDL_Color{244,246,250,255} : SDL_Color{22,24,32,255};
     SDL_Color sub = dark ? SDL_Color{140,146,162,255} : SDL_Color{105,112,128,255};
     SDL_Color acc = accents[cfg.accent];
@@ -782,10 +828,10 @@ LauncherResult RunSwitchLauncher() {
       int vw = 0, vh = 0;
       if (f_big) TTF_SizeUTF8(f_big, "RLVM", &vw, &vh);
       int tw = 0, th = 0;
-      if (f_sml) TTF_SizeUTF8(f_sml, "1.0", &tw, &th);
+      if (f_sml) TTF_SizeUTF8(f_sml, "1.1", &tw, &th);
       int bx = 104 + vw + 12, by = 32 + vh - th - 11;
       DrawPill(ren, bx, by, tw + 24, th + 10, (th + 10) / 2, acc);
-      DrawTxt(ren, f_sml, "1.0", bx + (tw + 24) / 2, by + 5, acc_txt, 1);
+      DrawTxt(ren, f_sml, "1.1", bx + (tw + 24) / 2, by + 5, acc_txt, 1);
     }
     time_t now = time(nullptr); struct tm* lt = localtime(&now); u32 bat = 100; psmGetBatteryChargePercentage(&bat);
     char sys_buf[64]; std::snprintf(sys_buf, sizeof(sys_buf), "%02d:%02d   |   %u%%", lt ? lt->tm_hour : 12, lt ? lt->tm_min : 0, bat);
@@ -922,7 +968,7 @@ LauncherResult RunSwitchLauncher() {
       anim_acc_txt.a = (Uint8)(acc_txt.a * ease);
       SDL_SetRenderDrawBlendMode(ren, SDL_BLENDMODE_BLEND); SDL_SetRenderDrawColor(ren, 0, 0, 0, (Uint8)(140 * ease));
       SDL_Rect dim = {0, 0, 1280, 720}; SDL_RenderFillRect(ren, &dim);
-      SDL_Color anim_card = card;
+      SDL_Color anim_card = panel;
       anim_card.a = (Uint8)(255 * ease);
       DrawPill(ren, panel_x, 20, 600, 680, 26, anim_card);
       if (cur_page == 1) {
@@ -939,7 +985,7 @@ LauncherResult RunSwitchLauncher() {
           ru ? "Открыть >" : "Open >",
           ru ? "Русский" : "English",
           views[cfg.view],
-          ru ? (dark ? "Чёрная" : "Белая") : (dark ? "Dark" : "Light"),
+          ru ? (cfg.theme == 2 ? "AMOLED" : (cfg.theme == 0 ? "Чёрная" : "Белая")) : (cfg.theme == 2 ? "AMOLED" : (cfg.theme == 0 ? "Dark" : "Light")),
           cols[cfg.accent],
           cfg.aspect == 0 ? "4:3" : "16:9",
           cfg.fps30 == 0 ? "60 FPS" : "30 FPS",

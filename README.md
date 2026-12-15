@@ -1,4 +1,4 @@
-# RLVM-NX v1.0
+# RLVM-NX v1.1
 
 Порт интерпретатора визуальных новелл **RealLive** (`rlvm`) для **Nintendo Switch**, by **Xaster**.
 
@@ -76,13 +76,13 @@ make -C build-nx -j4
 
 ### Лицензия и благодарности
 
-RLVM-NX основан на свободном проекте [rlvm](https://github.com/eglaysher/rlvm) (Elliot Glaysher и сообщество, © 2006–…), распространяется под лицензией **GNU GPL v3**. Порт для Nintendo Switch и все улучшения оболочки — by **Xaster**, версия **1.0**.
+RLVM-NX основан на свободном проекте [rlvm](https://github.com/eglaysher/rlvm) (Elliot Glaysher и сообщество, © 2006–…), распространяется под лицензией **GNU GPL v3**. Порт для Nintendo Switch и все улучшения оболочки — by **Xaster**, версия **1.1**.
 
 ---
 
 ## 🇬🇧 English
 
-**RLVM-NX v1.0** is a port of the RealLive visual novel interpreter (`rlvm`) to the **Nintendo Switch**, by **Xaster**. Play VisualArts/Key classics — CLANNAD, Kanon, Air, SNOW, Planetarian, Little Busters!, Tomoyo After, Kud Wafter and other RealLive titles — including fan translations built on **rlBabel**.
+**RLVM-NX v1.1** is a port of the RealLive visual novel interpreter (`rlvm`) to the **Nintendo Switch**, by **Xaster**. Play VisualArts/Key classics — CLANNAD, Kanon, Air, SNOW, Planetarian, Little Busters!, Tomoyo After, Kud Wafter and other RealLive titles — including fan translations built on **rlBabel**.
 
 > ⚠️ Games are not included. You need the original files of your own copy (the folder containing `SEEN.TXT`). RLVM-NX is an interpreter, not a game bundle.
 
@@ -133,4 +133,4 @@ The resulting binary is `build-nx/RLVM-NX.nro`. The original desktop `rlvm` (Lin
 
 ### License & credits
 
-RLVM-NX is based on the free software project [rlvm](https://github.com/eglaysher/rlvm) (Elliot Glaysher and contributors, © 2006–…), released under the **GNU GPL v3**. The Nintendo Switch port and all shell improvements are by **Xaster**, version **1.0**.
+RLVM-NX is based on the free software project [rlvm](https://github.com/eglaysher/rlvm) (Elliot Glaysher and contributors, © 2006–…), released under the **GNU GPL v3**. The Nintendo Switch port and all shell improvements are by **Xaster**, version **1.1**.

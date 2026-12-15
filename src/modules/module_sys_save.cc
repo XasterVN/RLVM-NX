@@ -34,6 +34,7 @@
 #include <boost/filesystem/path.hpp>
 
 #include <algorithm>
+#include <iostream>
 #include <limits>
 #include <string>
 
@@ -293,8 +294,47 @@ struct LatestSave : public RLStoreOpcode<> {
 
 struct save : public RLOpcode<IntConstant_T> {
   void operator()(RLMachine& machine, int slot) {
-    Serialization::saveGlobalMemory(machine);
-    Serialization::saveGameForSlot(machine, slot);
+    // Slot first, then global memory — independently. Previously global
+    // memory was written first, so a failure there (surfaced only as a
+    // discarded exception in the instruction loop) silently lost the slot.
+    std::string slot_error;
+    std::string global_error;
+    try {
+      Serialization::saveGameForSlot(machine, slot);
+    } catch (const std::exception& e) {
+      slot_error = e.what();
+    } catch (...) {
+      slot_error = "unknown exception";
+    }
+
+    try {
+      Serialization::saveGlobalMemory(machine);
+    } catch (const std::exception& e) {
+      global_error = e.what();
+    } catch (...) {
+      global_error = "unknown exception";
+    }
+
+    if (!slot_error.empty()) {
+      std::string msg = "SAVE slot " + std::to_string(slot) +
+                        " failed: " + slot_error;
+      std::cerr << msg << std::endl;
+      if (FILE* ef = std::fopen("sdmc:/switch/rlvm/error.log", "a")) {
+        std::fputs(msg.c_str(), ef);
+        std::fputc('\n', ef);
+        std::fclose(ef);
+      }
+      throw rlvm::Exception(msg);
+    }
+    if (!global_error.empty()) {
+      std::string msg = "SAVE global memory failed: " + global_error;
+      std::cerr << msg << std::endl;
+      if (FILE* ef = std::fopen("sdmc:/switch/rlvm/error.log", "a")) {
+        std::fputs(msg.c_str(), ef);
+        std::fputc('\n', ef);
+        std::fclose(ef);
+      }
+    }
   }
 };
 

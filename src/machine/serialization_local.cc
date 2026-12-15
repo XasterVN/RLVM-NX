@@ -34,6 +34,7 @@
 #include <boost/date_time/posix_time/time_serialize.hpp>
 #include <boost/filesystem/path.hpp>
 #include <boost/filesystem/fstream.hpp>
+#include <boost/filesystem/operations.hpp>
 #include <boost/iostreams/filtering_stream.hpp>
 #include <boost/iostreams/filter/zlib.hpp>
 #include <fstream>
@@ -75,6 +76,15 @@ const int CURRENT_LOCAL_VERSION = 2;
 
 namespace {
 
+void LogSaveError(const std::string& msg) {
+  std::cerr << msg << std::endl;
+  if (FILE* ef = std::fopen("sdmc:/switch/rlvm/error.log", "a")) {
+    std::fputs(msg.c_str(), ef);
+    std::fputc('\n', ef);
+    std::fclose(ef);
+  }
+}
+
 template <typename TYPE>
 void checkInFileOpened(TYPE& file, const fs::path& home) {
   if (!file) {
@@ -89,9 +99,26 @@ namespace Serialization {
 
 void saveGameForSlot(RLMachine& machine, int slot) {
   fs::path path = buildSaveGameFilename(machine, slot);
+  // GameSaveDirectory() already creates the folder, but create it again
+  // right before writing so a deleted/failed folder cannot lose the slot.
+  boost::system::error_code ec;
+  fs::create_directories(path.parent_path(), ec);
+  if (ec) {
+    LogSaveError("SAVE slot " + std::to_string(slot) +
+                 ": could not create directory " +
+                 path.parent_path().string() + ": " + ec.message());
+    throw rlvm::Exception(
+        str(format(_("Could not create save directory %1%")) %
+            path.parent_path()));
+  }
+
   fs::path tmp_path = fs::path(path.string() + ".tmp");
   std::remove(tmp_path.string().c_str());
   fs::ofstream file(tmp_path, std::ios::binary | std::ios::trunc);
+  if (!file) {
+    LogSaveError("SAVE slot " + std::to_string(slot) +
+                 ": could not open " + tmp_path.string());
+  }
   checkInFileOpened(file, tmp_path);
 
   saveGameTo(file, machine);
@@ -99,6 +126,10 @@ void saveGameForSlot(RLMachine& machine, int slot) {
   file.close();
 
   if (std::rename(tmp_path.string().c_str(), path.string().c_str()) != 0) {
+    LogSaveError("SAVE slot " + std::to_string(slot) +
+                 ": rename " + tmp_path.string() + " -> " +
+                 path.string() + " failed (errno " +
+                 std::to_string(errno) + ")");
     throw rlvm::Exception(
         str(format(_("Could not rename save game file %1%")) % tmp_path));
   }

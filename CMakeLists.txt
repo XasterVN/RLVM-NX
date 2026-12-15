@@ -33,5 +33,5 @@ target_link_libraries(rlvm.elf -L/opt/devkitpro/portlibs/switch/lib -lavformat -
     GLESv2 EGL glapi drm_nouveau z m nx
 )
 
-nx_generate_nacp(rlvm.nacp NAME "RLVM-NX" AUTHOR "Xaster" VERSION "1.0")
+nx_generate_nacp(rlvm.nacp NAME "RLVM-NX" AUTHOR "Xaster" VERSION "1.1")
 nx_create_nro(rlvm.elf OUTPUT ${CMAKE_BINARY_DIR}/RLVM-NX.nro NACP rlvm.nacp ICON ${CMAKE_SOURCE_DIR}/build-nx/icon_256.jpg)

@@ -72,6 +72,13 @@ fs::path buildGlobalMemoryFilename(RLMachine& machine) {
 
 void saveGlobalMemory(RLMachine& machine) {
   fs::path home = buildGlobalMemoryFilename(machine);
+  boost::system::error_code ec;
+  fs::create_directories(home.parent_path(), ec);
+  if (ec) {
+    throw rlvm::Exception(
+        str(format(_("Could not create save directory %1%: %2%")) %
+            home.parent_path() % ec.message()));
+  }
   fs::path tmp_home = fs::path(home.string() + ".tmp");
   std::remove(tmp_home.string().c_str());
   fs::ofstream file(tmp_home, std::ios::binary | std::ios::trunc);
@@ -84,6 +91,8 @@ void saveGlobalMemory(RLMachine& machine) {
   file.close();
 
   if (std::rename(tmp_home.string().c_str(), home.string().c_str()) != 0) {
+    std::cerr << "SAVE global: rename " << tmp_home << " -> " << home
+              << " failed (errno " << errno << ")" << std::endl;
     throw rlvm::Exception(_("Could not rename global memory file."));
   }
 }

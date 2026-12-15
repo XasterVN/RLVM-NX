@@ -63,6 +63,35 @@ namespace fs = boost::filesystem;
 
 namespace {
 
+void LogSaveError(const std::string& msg) {
+  std::cerr << msg << std::endl;
+  if (FILE* ef = std::fopen("sdmc:/switch/rlvm/error.log", "a")) {
+    std::fputs(msg.c_str(), ef);
+    std::fputc('\n', ef);
+    std::fclose(ef);
+  }
+}
+
+// The save folder name comes from the game-folder name on the SD card.
+// Folder names that cannot exist on FAT32/exFAT (path separators or
+// control characters) would make saveNNN.sav.gz silently unwritable.
+std::string SanitizeSaveFolderName(const char* raw) {
+  std::string name = raw ? raw : "";
+  for (char& c : name) {
+    unsigned char uc = static_cast<unsigned char>(c);
+    if (c == '\\' or c == '/' or c == ':' or c == '*' or c == '?' or
+        c == '"' or c == '<' or c == '>' or c == '|' or uc < 0x20) {
+      c = '_';
+    }
+  }
+  while (!name.empty() and
+         (name.back() == ' ' or name.back() == '.')) {
+    name.pop_back();
+  }
+  if (name.empty() or name == "." or name == "..") return "game_data";
+  return name;
+}
+
 const std::vector<std::string> ALL_FILETYPES = {"g00", "pdt", "anm", "gan",
                                                 "hik", "wav", "ogg", "nwa",
                                                 "mp3", "ovk", "koe", "nwk"};
@@ -382,8 +411,15 @@ std::string System::Regname() {
 }
 
 boost::filesystem::path System::GameSaveDirectory() {
-  fs::path base_dir = fs::path(std::string("sdmc:/switch/rlvm/saves/") + (getenv("RLVM_SAVE_ID") ? getenv("RLVM_SAVE_ID") : "game_data"));
-  try { fs::create_directories(base_dir); } catch (...) {}
+  fs::path base_dir = fs::path(
+      "sdmc:/switch/rlvm/saves/" +
+      SanitizeSaveFolderName(getenv("RLVM_SAVE_ID")));
+  boost::system::error_code ec;
+  fs::create_directories(base_dir, ec);
+  if (ec) {
+    LogSaveError("SAVE: could not create save directory " +
+                 base_dir.string() + ": " + ec.message());
+  }
 
   return base_dir;
 }
