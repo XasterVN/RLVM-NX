@@ -63,6 +63,7 @@
 #include "systems/base/text_system.h"
 #include "utilities/exception.h"
 #include "utilities/gettext.h"
+#include "utilities/replace_file.h"
 
 namespace fs = boost::filesystem;
 
@@ -125,7 +126,7 @@ void saveGameForSlot(RLMachine& machine, int slot) {
   file.flush();
   file.close();
 
-  if (std::rename(tmp_path.string().c_str(), path.string().c_str()) != 0) {
+  if (!ReplaceFile(tmp_path.string(), path.string())) {
     LogSaveError("SAVE slot " + std::to_string(slot) +
                  ": rename " + tmp_path.string() + " -> " +
                  path.string() + " failed (errno " +

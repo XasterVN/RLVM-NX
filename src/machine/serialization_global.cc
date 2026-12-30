@@ -54,6 +54,7 @@
 #include "utilities/dynamic_bitset_serialize.h"
 #include "utilities/exception.h"
 #include "utilities/gettext.h"
+#include "utilities/replace_file.h"
 
 namespace fs = boost::filesystem;
 
@@ -90,7 +91,7 @@ void saveGlobalMemory(RLMachine& machine) {
   file.flush();
   file.close();
 
-  if (std::rename(tmp_home.string().c_str(), home.string().c_str()) != 0) {
+  if (!ReplaceFile(tmp_home.string(), home.string())) {
     std::cerr << "SAVE global: rename " << tmp_home << " -> " << home
               << " failed (errno " << errno << ")" << std::endl;
     throw rlvm::Exception(_("Could not rename global memory file."));
